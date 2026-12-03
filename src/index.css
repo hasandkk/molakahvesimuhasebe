@@ -21,10 +21,18 @@
   --color-gold-500: #c9a259;
   --color-gold-600: #a8843f;
   --color-gold-700: #866730;
+
+  /* Bordo/yeşil zeminlerin üstündeki yazı — gece modunda da beyaz kalır */
+  --color-onbrand: #ffffff;
+
+  /* Başlıklar: logodaki geometrik MOLA yazısına yakın. Gövde metni
+     telefonun kendi yazı tipinde kalıyor. Yazı tipi pakete gömülü,
+     dışarıdan indirilmiyor. */
+  --font-display: 'Jost Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
-  color-scheme: light;
+  color-scheme: light dark;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -241,4 +249,79 @@ input[type='number'] {
 }
 .toast-in {
   animation: toast-in 0.18s ease-out;
+}
+
+/*
+ * Gece modu. Telefon karanlık temadaysa kendiliğinden açılır. Renk
+ * değişkenleri yeniden tanımlanıyor: gri skala tersine dönüyor, açık
+ * zeminler (brand-50, red-50…) koyulaşıyor, koyu yazılar açılıyor. Sınıf
+ * isimleri değişmediği için sayfalara dokunmak gerekmedi.
+ * "screen" şartı: PDF/yazdırma her zaman açık renkli kalsın.
+ */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --color-white: #1f1b19;
+
+    --color-stone-50: #282321;
+    --color-stone-100: #141110;
+    --color-stone-200: #36312d;
+    --color-stone-300: #4a443f;
+    --color-stone-400: #7d756d;
+    --color-stone-500: #a69e96;
+    --color-stone-600: #bfb7af;
+    --color-stone-700: #d4cdc6;
+    --color-stone-800: #e6e1db;
+    --color-stone-900: #f4f0eb;
+
+    --color-brand-50: #2b1519;
+    --color-brand-100: #401c26;
+    --color-brand-200: #5e2736;
+    --color-brand-500: #c25b72;
+    --color-brand-600: #d27086;
+    --color-brand-700: #a3354f;
+    --color-brand-800: #8e2c44;
+    --color-brand-900: #77243a;
+
+    --color-gold-100: #3b3019;
+    --color-gold-300: #8a7140;
+    --color-gold-700: #e0c688;
+
+    --color-red-50: #2e1515;
+    --color-red-100: #3d1a1a;
+    --color-red-200: #5a2525;
+    --color-red-700: #f2a0a0;
+    --color-red-800: #f6b5b5;
+
+    --color-amber-50: #2c2210;
+    --color-amber-100: #3b2d13;
+    --color-amber-200: #574319;
+    --color-amber-300: #6e5520;
+    --color-amber-700: #f0c062;
+    --color-amber-900: #f6dca2;
+
+    --color-emerald-50: #10261d;
+    --color-emerald-100: #173a2c;
+    --color-emerald-700: #6fd8a8;
+    --color-emerald-800: #8fe3bc;
+
+    --color-sky-50: #0f2330;
+    --color-sky-100: #143247;
+    --color-sky-200: #1e4660;
+    --color-sky-800: #a5d8f2;
+    --color-sky-900: #c4e6f7;
+
+    --color-violet-100: #2e2049;
+    --color-violet-800: #cdb8f5;
+    --color-orange-100: #3d2410;
+    --color-orange-800: #f7be8c;
+  }
+
+  /* Bordo hem düğme zemini hem yazı rengi olarak kullanılıyor. Zemin koyu
+     bordo kalsın, yazı olarak kullanıldığında koyu zeminde okunsun. */
+  .text-brand-600,
+  .text-brand-700,
+  .text-brand-800,
+  .text-brand-900 {
+    color: #eaa8b8;
+  }
 }

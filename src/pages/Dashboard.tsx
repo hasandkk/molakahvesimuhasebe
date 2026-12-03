@@ -7,7 +7,7 @@ import { formatLong, today, tomorrow, weekDays } from '../lib/date'
 import { buildShiftMessage, groupByStand, groupLabel } from '../lib/shiftMessage'
 import type { Employee, ShiftAssignment, Stand } from '../lib/types'
 import { useToast } from '../components/toast'
-import { Button, Card, Empty, ErrorBox, Spinner, Stat } from '../components/ui'
+import { StandName, Button, Card, Empty, ErrorBox, Spinner, Stat } from '../components/ui'
 
 type Data = {
   stands: Stand[]
@@ -80,7 +80,7 @@ export default function Dashboard() {
   return (
     <>
       <div>
-        <h1 className="text-lg font-semibold text-stone-900">Özet</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Özet</h1>
         <p className="text-sm text-stone-500">{formatLong(today())}</p>
       </div>
 
@@ -116,7 +116,9 @@ export default function Dashboard() {
                   const list = groups.get(stand.id) ?? []
                   return (
                     <li key={stand.id} className="rounded-xl bg-stone-50 px-3 py-2">
-                      <div className="text-sm font-medium text-stone-800">{stand.name}</div>
+                      <div className="text-sm font-medium text-stone-800">
+                        <StandName name={stand.name} />
+                      </div>
                       {list.length === 0 ? (
                         <div className="text-sm font-medium text-red-700">atama yok</div>
                       ) : (

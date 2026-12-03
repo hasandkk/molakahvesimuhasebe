@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { addDays, formatLong, formatMonth, formatWeekday, today, weekDays } from '../lib/date'
+import { standColor } from '../lib/standColor'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 
 export function Card({
@@ -8,18 +9,24 @@ export function Card({
   children,
   className = '',
   bodyClassName = 'p-4',
+  accent,
 }: {
   title?: ReactNode
   action?: ReactNode
   children: ReactNode
   className?: string
   bodyClassName?: string
+  /** Kartın üstünde ince renk şeridi (stand rengi). */
+  accent?: string
 }) {
   return (
-    <section className={`rounded-2xl border border-stone-200 bg-white shadow-sm ${className}`}>
+    <section
+      className={`overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm ${className}`}
+      style={accent ? { borderTopColor: accent, borderTopWidth: 3 } : undefined}
+    >
       {(title || action) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
-          <h2 className="text-sm font-semibold text-stone-700">{title}</h2>
+          <h2 className="min-w-0 font-display text-[15px] font-semibold text-stone-800">{title}</h2>
           {action}
         </header>
       )}
@@ -82,7 +89,7 @@ export function Button({ variant = 'primary', size = 'md', className = '', ...pr
     icon: 'h-9 w-9 shrink-0 p-0 text-base leading-none',
   }
   const variants = {
-    primary: 'bg-brand-700 text-white hover:bg-brand-800 active:bg-brand-900',
+    primary: 'bg-brand-700 text-onbrand hover:bg-brand-800 active:bg-brand-900',
     secondary: 'bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-300',
     ghost: 'text-stone-500 hover:bg-stone-200/70 hover:text-stone-800',
     danger: 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100',
@@ -154,7 +161,7 @@ export function Stat({
   return (
     <div className="rounded-2xl border border-stone-200 bg-white p-3 shadow-sm sm:p-4">
       <div className="text-xs font-medium text-stone-500">{label}</div>
-      <div className={`mt-1 text-lg font-semibold tabular-nums sm:text-xl ${tones[tone]}`}>{value}</div>
+      <div className={`mt-1 text-xl font-bold leading-tight tracking-tight tabular-nums sm:text-2xl ${tones[tone]}`}>{value}</div>
       {sub && <div className="mt-0.5 text-[11px] leading-tight text-stone-500 sm:text-xs">{sub}</div>}
     </div>
   )
@@ -197,10 +204,10 @@ export function Tabs<T extends string>({
         <button
           key={tab.id}
           onClick={() => onChange(tab.id)}
-          className={`min-h-10 flex-1 basis-[calc(50%-0.25rem)] rounded-lg px-2 py-2 text-sm font-medium transition sm:basis-0 ${
+          className={`min-h-10 flex-1 basis-[calc(50%-0.25rem)] rounded-lg border-b-2 px-2 py-2 text-sm font-medium transition sm:basis-0 ${
             active === tab.id
-              ? 'bg-white text-stone-900 shadow-sm'
-              : 'text-stone-600 hover:text-stone-900'
+              ? 'border-gold-400 bg-white text-stone-900 shadow-sm'
+              : 'border-transparent text-stone-600 hover:text-stone-900'
           }`}
         >
           {tab.label}
@@ -292,13 +299,13 @@ export function DateNav({ value, onChange }: { value: string; onChange: (iso: st
                 aria-label={formatLong(iso)}
                 className={`flex min-w-0 flex-col items-center rounded-xl py-1.5 transition ${
                   selected
-                    ? 'bg-brand-800 text-white shadow-sm'
+                    ? 'bg-brand-800 text-onbrand shadow-sm'
                     : isToday
                       ? 'bg-gold-100 text-stone-900 ring-1 ring-gold-400'
                       : 'text-stone-700 active:bg-stone-100'
                 }`}
               >
-                <span className={`text-[10px] font-medium leading-tight ${selected ? 'text-white/80' : 'text-stone-500'}`}>
+                <span className={`text-[10px] font-medium leading-tight ${selected ? 'text-onbrand/80' : 'text-stone-500'}`}>
                   {formatWeekday(iso)}
                 </span>
                 <span className="text-base font-semibold leading-tight tabular-nums">{Number(iso.slice(8))}</span>
@@ -328,5 +335,64 @@ export function StickyBar({ children }: { children: ReactNode }) {
     <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
       {children}
     </div>
+  )
+}
+
+/** Standın kalıcı renk noktası. */
+export function StandDot({ name, className = 'h-2.5 w-2.5' }: { name: string | null | undefined; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`inline-block shrink-0 rounded-full ${className}`}
+      style={{ background: standColor(name) }}
+    />
+  )
+}
+
+/** Stand adı + renk noktası — kart başlıkları ve listeler için. */
+export function StandName({ name, className = '' }: { name: string; className?: string }) {
+  return (
+    <span className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>
+      <StandDot name={name} />
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
+export function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toLocaleUpperCase('tr'))
+    .join('')
+}
+
+/**
+ * Baş harf yuvarlağı. Rengi isimden türetilir, her ekranda aynı kişi aynı
+ * renkte görünür; listede göz ucuyla bulmak kolaylaşır.
+ */
+const AVATAR_TONES = [
+  'bg-brand-100 text-brand-800',
+  'bg-gold-100 text-gold-700',
+  'bg-sky-100 text-sky-800',
+  'bg-emerald-100 text-emerald-800',
+  'bg-violet-100 text-violet-800',
+  'bg-orange-100 text-orange-800',
+]
+
+export function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
+  let h = 0
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  const tone = AVATAR_TONES[h % AVATAR_TONES.length]
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center rounded-full font-semibold ${tone} ${
+        size === 'sm' ? 'h-7 w-7 text-[11px]' : 'h-9 w-9 text-xs'
+      }`}
+    >
+      {initials(name)}
+    </span>
   )
 }

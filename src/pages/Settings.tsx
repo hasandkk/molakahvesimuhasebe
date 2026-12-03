@@ -34,7 +34,7 @@ export default function Settings() {
 
   return (
     <>
-      <h1 className="text-lg font-semibold text-stone-900">Tanımlar</h1>
+      <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Tanımlar</h1>
 
       <Tabs
         active={tab}

@@ -67,8 +67,8 @@ export function Logo({
     <span className={`flex items-center gap-2 ${className}`}>
       <LogoBadge className={size === 'sm' ? 'h-7 w-7' : 'h-8 w-8'} />
       <span
-        className={`font-semibold tracking-tight text-brand-800 ${
-          size === 'sm' ? 'text-sm' : 'text-base'
+        className={`font-display font-semibold tracking-tight text-brand-800 ${
+          size === 'sm' ? 'text-[17px]' : 'text-lg'
         }`}
       >
         Mola Kahvesi

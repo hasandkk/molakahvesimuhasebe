@@ -10,7 +10,7 @@ import {
   type StockSaleRow,
   type StockVarianceRow,
 } from '../lib/types'
-import { Button, Card, Empty, ErrorBox, Field, Input, Select, Spinner, Stat, Tabs } from '../components/ui'
+import { Button, Card, StandName, Empty, ErrorBox, Field, Input, Select, Spinner, Stat, Tabs } from '../components/ui'
 import { PrintDoc, PrintEmpty, PrintFacts, PrintSection } from '../components/print'
 
 type Tab = 'ozet' | 'vardiya' | 'stok'
@@ -72,7 +72,7 @@ export default function Reports() {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-stone-900">Raporlar</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Raporlar</h1>
         <Button variant="secondary" size="sm" onClick={() => window.print()}>
           PDF / Yazdır
         </Button>
@@ -177,7 +177,7 @@ function SummaryTab({ data, period }: { data: Data; period: string }) {
           <ul className="divide-y divide-stone-100 text-sm">
             {byStand.map((row) => (
               <li key={row.stand.id} className="flex items-baseline justify-between gap-3 py-2">
-                <span className="min-w-0 truncate text-stone-800">{row.stand.name}</span>
+                <StandName name={row.stand.name} className="text-stone-800" />
                 <span className="shrink-0 tabular-nums text-stone-600">
                   {row.shifts} vardiya · {row.days} gün
                   {row.trainings > 0 && (
@@ -428,7 +428,7 @@ function ShiftHistoryTab({ data, period }: { data: Data; period: string }) {
               {day.stands.map((stand) => (
                 <div key={stand.name}>
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                    {stand.name}
+                    <StandName name={stand.name} />
                   </h3>
                   <div className="mt-1 divide-y divide-stone-100">
                     {stand.list.map((s, i) => (
@@ -644,7 +644,7 @@ function StockHistoryTab({ data, period }: { data: Data; period: string }) {
                   <div key={standName}>
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                        {standName}
+                        <StandName name={standName} />
                       </h3>
                       <span className="text-xs tabular-nums text-stone-500">
                         {qty(list.reduce((sum, r) => sum + Number(r.quantity), 0))} kalem

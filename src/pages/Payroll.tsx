@@ -25,6 +25,7 @@ import {
   Spinner,
   Stat,
   Tabs,
+  Avatar,
 } from '../components/ui'
 import { PrintDoc, PrintEmpty, PrintFacts, PrintSection } from '../components/print'
 
@@ -258,7 +259,7 @@ export default function Payroll() {
     <>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-stone-900">Maaş</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Maaş</h1>
           <p className="truncate text-sm text-stone-500">
             {mode === 'haftalik' ? `${formatLong(payDay)} ödemesi` : `${donemMetni} dönemi`}
           </p>
@@ -362,9 +363,10 @@ export default function Payroll() {
                 <li key={r.id} className="py-2.5">
                   <button
                     onClick={() => setExpanded(isOpen ? null : r.id)}
-                    className="flex w-full items-baseline justify-between gap-3 text-left"
+                    className="flex w-full items-center justify-between gap-3 text-left"
                   >
-                    <span className="min-w-0">
+                    <Avatar name={r.name} />
+                    <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate text-sm font-medium text-stone-800">{r.name}</span>
                         {r.wageMode === 'odemesiz' && (
@@ -391,7 +393,7 @@ export default function Payroll() {
                     </span>
                     <span className="shrink-0 text-right">
                       <span
-                        className={`block font-semibold tabular-nums ${
+                        className={`block text-base font-bold tabular-nums ${
                           r.total < 0 ? 'text-red-700' : 'text-stone-900'
                         }`}
                       >

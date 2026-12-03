@@ -13,6 +13,7 @@ import {
   weekDays,
 } from '../lib/date'
 import { errorMessage } from '../lib/errors'
+import { standColor } from '../lib/standColor'
 import { useToast } from '../components/toast'
 import { overlaps, rangeOf, type Range } from '../lib/shifts'
 import {
@@ -31,7 +32,9 @@ import {
 import {
   Button,
   Card,
+  Avatar,
   DateNav,
+  StandName,
   Empty,
   ErrorBox,
   Select,
@@ -327,7 +330,7 @@ export default function Shifts() {
   return (
     <>
       <div>
-        <h1 className="text-lg font-semibold text-stone-900">Vardiya Planı</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Vardiya Planı</h1>
         <p className="text-sm text-stone-500">
           {view === 'gun' ? formatLong(date) : `${formatDayMonth(weekStart)} – ${formatDayMonth(addDays(weekStart, 6))}`}
         </p>
@@ -445,7 +448,8 @@ export default function Shifts() {
               return (
                 <Card
                   key={stand.id}
-                  title={stand.name}
+                  title={<StandName name={stand.name} />}
+                  accent={standColor(stand.name)}
                   action={
                     <span className="text-xs text-stone-500">
                       {shiftCount} kişi
@@ -507,8 +511,11 @@ export default function Shifts() {
 
                           <ul className="divide-y divide-stone-100 bg-white">
                             {group.items.map((a) => (
-                              <li key={a.id} className="flex items-center justify-between gap-2 py-1 pl-3 pr-1">
-                                <span className="min-w-0 truncate text-sm text-stone-800">{nameOf(a)}</span>
+                              <li key={a.id} className="flex items-center justify-between gap-2 py-1 pl-2 pr-1">
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <Avatar name={nameOf(a)} size="sm" />
+                                  <span className="truncate text-sm text-stone-800">{nameOf(a)}</span>
+                                </span>
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -684,8 +691,8 @@ function WeekView({
               <div className="space-y-2">
                 {data.stands.map((s) => (
                   <div key={s.id} className="flex gap-2">
-                    <span className="w-24 shrink-0 truncate text-xs font-semibold text-stone-600">
-                      {s.name}
+                    <span className="w-24 shrink-0 text-xs font-semibold text-stone-600">
+                      <StandName name={s.name} />
                     </span>
                     <div className="min-w-0 flex-1">{cell(stands?.get(s.id))}</div>
                   </div>
@@ -704,7 +711,7 @@ function WeekView({
               <th className="w-28 pb-2 font-medium">Gün</th>
               {data.stands.map((s) => (
                 <th key={s.id} className="pb-2 font-medium">
-                  {s.name}
+                  <StandName name={s.name} />
                 </th>
               ))}
             </tr>

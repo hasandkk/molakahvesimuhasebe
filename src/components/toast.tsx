@@ -42,11 +42,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={item.id}
             role="status"
             onClick={() => setItem(null)}
-            className={`toast-in pointer-events-auto flex max-w-sm items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-white shadow-lg ${
-              item.tone === 'success' ? 'bg-emerald-700' : 'bg-stone-800'
+            className={`toast-in pointer-events-auto flex max-w-sm items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-onbrand shadow-lg ${
+              item.tone === 'success' ? 'bg-[#047857]' : 'bg-[#292524]'
             }`}
           >
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white/20 text-xs">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#ffffff33] text-xs">
               {item.tone === 'success' ? '✓' : 'i'}
             </span>
             {item.text}

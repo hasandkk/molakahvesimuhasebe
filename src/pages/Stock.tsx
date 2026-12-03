@@ -74,7 +74,7 @@ export default function Stock() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-stone-900">Stok</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Stok</h1>
           <p className="text-sm text-stone-500">{formatLong(date)}</p>
         </div>
         <div className="w-full sm:w-96">

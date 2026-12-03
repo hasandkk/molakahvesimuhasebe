@@ -116,7 +116,9 @@ export default function Layout() {
               end={item.end}
               className={({ isActive }) =>
                 `flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition ${
-                  isActive ? 'bg-brand-100 text-brand-900' : 'text-stone-600 hover:bg-stone-100'
+                  isActive
+                    ? 'bg-brand-100 text-brand-900 shadow-[inset_3px_0_0_var(--color-gold-500)]'
+                    : 'text-stone-600 hover:bg-stone-100'
                 }`
               }
             >
@@ -138,7 +140,7 @@ export default function Layout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobil başlık — kaydırırken üstte kalır */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-gold-300/60 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
           <Logo size="sm" />
           <span className="-mr-2 flex items-center gap-1">
             <NavLink
@@ -175,7 +177,7 @@ export default function Layout() {
             <button
               aria-label="Kapat"
               onClick={() => setMoreOpen(false)}
-              className="fixed inset-0 z-30 bg-stone-900/30 md:hidden"
+              className="fixed inset-0 z-30 bg-black/40 md:hidden"
             />
             <div
               role="dialog"
@@ -216,13 +218,14 @@ export default function Layout() {
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-medium leading-none transition ${
+                `relative flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-medium leading-none transition ${
                   isActive ? 'text-brand-800' : 'text-stone-500'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
+                  {isActive && <span aria-hidden className="absolute top-0 h-0.5 w-8 rounded-full bg-gold-400" />}
                   <span
                     className={`grid h-7 w-10 place-items-center rounded-lg transition ${
                       isActive ? 'bg-brand-100' : ''
@@ -230,7 +233,7 @@ export default function Layout() {
                   >
                     <item.Icon className="h-[18px] w-[18px]" />
                   </span>
-                  <span className="w-full truncate text-center">{item.label}</span>
+                  <span className="w-full truncate pt-px text-center leading-[1.25]">{item.label}</span>
                 </>
               )}
             </NavLink>
@@ -240,10 +243,11 @@ export default function Layout() {
           <button
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
-            className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-medium leading-none transition ${
+            className={`relative flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-medium leading-none transition ${
               currentMore || moreOpen ? 'text-brand-800' : 'text-stone-500'
             }`}
           >
+            {currentMore && <span aria-hidden className="absolute top-0 h-0.5 w-8 rounded-full bg-gold-400" />}
             <span
               className={`grid h-7 w-10 place-items-center rounded-lg transition ${
                 currentMore || moreOpen ? 'bg-brand-100' : ''
@@ -255,7 +259,7 @@ export default function Layout() {
                 <IconMore className="h-[18px] w-[18px]" />
               )}
             </span>
-            <span className="w-full truncate text-center">{currentMore?.label ?? 'Diğer'}</span>
+            <span className="w-full truncate pt-px text-center leading-[1.25]">{currentMore?.label ?? 'Diğer'}</span>
           </button>
         </nav>
       </div>

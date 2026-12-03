@@ -92,7 +92,7 @@ export default function Expenses() {
     <>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-stone-900">Harcamalar</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Harcamalar</h1>
           <p className="truncate text-sm text-stone-500">{formatMonth(month)}</p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -300,7 +300,7 @@ function NewExpenseCard({
               aria-pressed={spender === name}
               className={`min-h-11 rounded-xl border px-3 text-sm font-medium transition ${
                 spender === name
-                  ? 'border-brand-700 bg-brand-700 text-white'
+                  ? 'border-brand-700 bg-brand-700 text-onbrand'
                   : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
               }`}
             >

@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
+import { standColor } from '../lib/standColor'
 import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import { fetchAllEmployees, fetchAllStands, invalidateRefData } from '../lib/refData'
 import { addDays, today } from '../lib/date'
 import type { Employee, ShiftAssignment, Stand } from '../lib/types'
-import { Button, Card, CollapsibleCard, Empty, ErrorBox, Spinner } from '../components/ui'
+import { Avatar, Button, Card, StandName, CollapsibleCard, Empty, ErrorBox, Spinner } from '../components/ui'
 
 /**
  * Ekip ekranı: her stand bir kart, içinde genelde o standa giden çalışanlar.
@@ -43,15 +44,6 @@ async function load(): Promise<Data> {
 }
 
 /** "İlayda Dalgıç" -> "İD" */
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0].toLocaleUpperCase('tr'))
-    .join('')
-}
-
 type Placed = {
   employee: Employee
   /** Son 30 günde stand stand vardiya sayısı, çoktan aza. */
@@ -127,7 +119,7 @@ export default function Employees() {
     <>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-stone-900">Ekip</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Ekip</h1>
           {data && (
             <p className="text-sm text-stone-500">
               {activeCount} aktif çalışan · {activeStands.length} stand
@@ -153,7 +145,8 @@ export default function Employees() {
               return (
                 <Card
                   key={stand.id}
-                  title={stand.name}
+                  title={<StandName name={stand.name} />}
+                  accent={standColor(stand.name)}
                   action={<span className="text-xs text-stone-500">{list.length} kişi</span>}
                 >
                   {list.length === 0 ? (
@@ -232,9 +225,7 @@ function EmployeeTile({
   return (
     <li className="py-2">
       <button onClick={onToggle} className="flex w-full items-center gap-3 text-left">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800">
-          {initials(e.full_name)}
-        </span>
+        <Avatar name={e.full_name} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span className="truncate text-sm font-medium text-stone-900">{e.full_name}</span>

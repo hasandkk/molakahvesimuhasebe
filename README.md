@@ -203,6 +203,28 @@ Menü ikonları tek renk çizgi ikonlar (`src/components/icons.tsx`). Önceden
 emoji kullanılıyordu; her işletim sisteminde farklı görünüyor ve markayla
 ilgisiz renkler taşıyorlardı.
 
+### Görünüm
+
+- **Stand renkleri:** her standın kalıcı bir rengi var — Feneryolu camgöbeği,
+  Kelkit Vadisi çivit, Ziyade Opet turuncu. Vardiya, Ekip, Özet ve Rapor
+  ekranlarında adın yanında nokta, stand kartlarının üstünde ince şerit olarak
+  görünür. Renk addan bulunur (`src/lib/standColor.ts`); yeni açılan stand
+  otomatik olarak boştaki bir rengi alır.
+- **Baş harf yuvarlakları:** çalışan adları Vardiya, Ekip ve Maaş listelerinde
+  renkli baş harfleriyle görünür; aynı kişi her ekranda aynı renktedir.
+- **Rakamlar:** özet kutularındaki ve maaş listesindeki tutarlar iri ve kalın —
+  güneş altında telefondan okunabilsin diye.
+- **Yazı tipi:** sayfa ve kart başlıkları logodaki geometrik MOLA yazısına yakın
+  *Jost*; gövde metni telefonun kendi yazı tipi. Jost pakete gömülü
+  (`@fontsource-variable/jost`), dışarıdan indirilmiyor, Türkçe harfleri var.
+- **Altın vurgular:** seçili alt menü sekmesinin üstünde, seçili sekmenin
+  altında ve başlık çizgisinde ince altın çizgi.
+- **Gece modu:** telefon karanlık temadaysa uygulama da kendiliğinden koyu
+  açılır. `src/index.css` sonunda renk değişkenleri yeniden tanımlanıyor;
+  PDF/yazdırma her zaman açık renkli kalır. Bordo/yeşil zemin üstündeki yazılar
+  için `text-white` yerine `text-onbrand` kullanılıyor — gece modunda beyaz
+  zemin rengi koyulaştığı için.
+
 ### PDF raporları
 
 “Raporlar” ve “Maaş” ekranlarındaki **PDF / Yazdır** düğmesi, o an açık olan
