@@ -13,6 +13,7 @@ import {
   weekDays,
 } from '../lib/date'
 import { errorMessage } from '../lib/errors'
+import { useToast } from '../components/toast'
 import { overlaps, rangeOf, type Range } from '../lib/shifts'
 import {
   buildShiftMessage,
@@ -89,7 +90,7 @@ export default function Shifts() {
   const [view, setView] = useState<View>('gun')
   const [date, setDate] = useState(tomorrow())
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const toast = useToast()
   const [actionError, setActionError] = useState<string | null>(null)
 
   const weekStart = startOfWeek(date)
@@ -223,12 +224,15 @@ export default function Shifts() {
 
   /* ------------------------------------------------------------ İşlemler */
 
-  async function run(fn: () => Promise<{ error: unknown }>) {
+  async function run(fn: () => Promise<{ error: unknown }>, done: string) {
     setBusy(true)
     setActionError(null)
     const { error } = await fn()
     if (error) setActionError(errorMessage(error))
-    else await reload()
+    else {
+      await reload()
+      toast(done)
+    }
     setBusy(false)
   }
 
@@ -243,11 +247,12 @@ export default function Shifts() {
         start_time: newEntry.start,
         end_time: newEntry.end,
       }),
+      `${data?.employees.find((e) => e.id === employeeId)?.full_name ?? 'Kişi'} eklendi`,
     )
   }
 
   async function removeAssignment(id: string) {
-    await run(async () => supabase.from('shift_assignments').delete().eq('id', id))
+    await run(async () => supabase.from('shift_assignments').delete().eq('id', id), 'Vardiyadan çıkarıldı')
   }
 
   async function changeGroupTime(group: Group, field: keyof Times, value: string) {
@@ -271,6 +276,7 @@ export default function Shifts() {
         group.items.map((a) => a.id),
       )
     if (error) setActionError(errorMessage(error))
+    else toast('Saat güncellendi')
   }
 
   async function copyPreviousDay() {
@@ -302,22 +308,15 @@ export default function Shifts() {
     else {
       setTimeEdits({})
       await reload()
+      toast(`${formatLong(prev)} vardiyaları kopyalandı`)
     }
     setBusy(false)
   }
 
-  const [copiedStand, setCopiedStand] = useState<string | null>(null)
-
   async function copyText(standId: string | null) {
     try {
       await navigator.clipboard.writeText(shareTextFor(standId))
-      if (standId) {
-        setCopiedStand(standId)
-        setTimeout(() => setCopiedStand(null), 2000)
-      } else {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      }
+      toast('Mesaj kopyalandı — gruba yapıştırabilirsin')
     } catch {
       setActionError('Panoya kopyalanamadı, metni elle seçip kopyalayabilirsin.')
     }
@@ -569,9 +568,7 @@ export default function Shifts() {
                       className="mt-2 w-full"
                       onClick={() => void copyText(stand.id)}
                     >
-                      {copiedStand === stand.id
-                        ? '✓ Kopyalandı'
-                        : `${stand.name} grubuna atılacak mesajı kopyala`}
+                      {`${stand.name} grubuna atılacak mesajı kopyala`}
                     </Button>
                   )}
                 </Card>
@@ -583,7 +580,7 @@ export default function Shifts() {
             title="Tüm standların mesajı"
             action={
               <Button size="sm" onClick={() => void copyText(null)} className="max-md:hidden">
-                {copied ? '✓ Kopyalandı' : 'Kopyala'}
+                Kopyala
               </Button>
             }
           >
@@ -594,7 +591,7 @@ export default function Shifts() {
 
           <StickyBar>
             <Button className="w-full" onClick={() => void copyText(null)}>
-              {copied ? '✓ Mesaj kopyalandı' : 'Tüm standların mesajını kopyala'}
+              Tüm standların mesajını kopyala
             </Button>
           </StickyBar>
         </>

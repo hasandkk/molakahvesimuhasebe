@@ -116,7 +116,7 @@ o kişi son kademede genel tutar yerine kendi ücretini alır.
 İkisi de **çalışanın kendi satırından** giriliyor: ödeme listesinde kişiye
 dokunup satırı aç, “+ Prim” ya da “+ Avans”a bas. Kişi zaten belli olduğu
 için açılır listeden seçmek gerekmiyor, kaydedince satırın toplamı gözünün
-önünde değişiyor ve yeşil bir onay çıkıyor.
+önünde değişiyor ve üstte yeşil bir onay çıkıyor.
 
 Çalışma kaydı olmayan aktif çalışanlar da listede (₺0 olarak) durur — o
 hafta çalışmamış birine de prim/avans yazabilmek için. Ödeme listesine ve
@@ -306,6 +306,14 @@ standın başında telefonla yapılıyor.
 - Sayım ve rapor tabloları dar ekranda karta dönüşüyor; hiçbir sayfa yana kaymıyor.
 - Kaydet düğmeleri mobilde ekranın altına yapışıyor, uzun listede başa dönmek gerekmiyor.
 - Dokunma hedefleri en az 36-44px.
+- **Gün şeridi:** Vardiya ve Stok ekranlarında tarih, haftanın 7 günü olarak
+  yan yana duruyor (Pzt 30 · Sal 1 …). Tek dokunuşla gün seçilir, oklar bir
+  hafta kaydırır, “Bugün” geri getirir, takvim simgesi uzak tarihler için
+  telefonun kendi tarih seçicisini açar. Bugün altın çerçeveyle işaretli.
+- **Tek tip onay:** kaydet, sil, kopyala — her başarılı işlemden sonra başlığın
+  hemen altında aynı yeşil bant çıkar ve 2,5 saniyede kaybolur (dokununca hemen
+  kapanır). Alttaki yapışkan düğmelerle çakışmasın diye üstte. Hatalar ise
+  ilgili formun içinde kalır, kendiliğinden kaybolmaz.
 - Ana ekrana eklenebilir (manifest + simgeler): tarayıcı çubuğu olmadan uygulama gibi açılır.
 
 Chromium ile 390×844 (iPhone 12) ölçüsünde doğrulandı: yatay taşma yok,

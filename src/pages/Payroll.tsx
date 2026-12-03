@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
+import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import { fetchActiveEmployees, fetchAllEmployees } from '../lib/refData'
 import { addDays, formatDayMonth, formatLong, formatShort, startOfWeek, today } from '../lib/date'
@@ -85,7 +86,7 @@ export default function Payroll() {
   const [customFrom, setCustomFrom] = useState(addDays(today(), -30))
   const [customTo, setCustomTo] = useState(today())
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
+  const toast = useToast()
 
   const period =
     mode === 'haftalik'
@@ -247,8 +248,7 @@ export default function Payroll() {
   async function copyText() {
     try {
       await navigator.clipboard.writeText(odemeMetni)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      toast('Ödeme listesi kopyalandı')
     } catch {
       /* pano yoksa sessiz geç */
     }
@@ -346,7 +346,7 @@ export default function Payroll() {
         action={
           payableRows.length > 0 && (
             <Button size="sm" variant="secondary" onClick={() => void copyText()}>
-              {copied ? '✓ Kopyalandı' : 'Listeyi kopyala'}
+              Listeyi kopyala
             </Button>
           )
         }
@@ -583,7 +583,7 @@ function SettingsCard({
 }) {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const toast = useToast()
   const [error, setError] = useState<string | null>(null)
 
   const value = (key: keyof PayrollSettings) => draft[key] ?? (settings ? String(settings[key]) : '')
@@ -603,8 +603,7 @@ function SettingsCard({
     if (error) setError(errorMessage(error))
     else {
       setDraft({})
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+      toast('Ücret kademeleri kaydedildi')
       onSaved()
     }
     setBusy(false)
@@ -647,7 +646,7 @@ function SettingsCard({
         ))}
       </div>
       <Button className="mt-3 w-full sm:w-auto" onClick={() => void save()} disabled={busy}>
-        {saved ? '✓ Kaydedildi' : 'Kademeleri kaydet'}
+        Kademeleri kaydet
       </Button>
       <p className="mt-2 text-xs text-stone-500">
         Çalışana özel ücret vermek istersen “Tanımlar → Çalışanlar” ekranındaki yevmiye alanını
@@ -693,7 +692,7 @@ function EmployeeEntry({
     return now >= from && now <= to ? now : to
   })
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState<string | null>(null)
+  const toast = useToast()
   const [error, setError] = useState<string | null>(null)
 
   function open(next: EntryKind) {
@@ -701,7 +700,6 @@ function EmployeeEntry({
     setAmount('')
     setNote('')
     setError(null)
-    setSaved(null)
   }
 
   async function save() {
@@ -740,11 +738,10 @@ function EmployeeEntry({
 
     if (error) setError(errorMessage(error))
     else {
-      setSaved(`${kind === 'prim' ? 'Prim' : 'Avans'} eklendi: ${money(value)}`)
+      toast(`${kind === 'prim' ? 'Prim' : 'Avans'} eklendi: ${money(value)}`)
       setAmount('')
       setNote('')
       setKind(null)
-      setTimeout(() => setSaved(null), 3000)
       onChanged()
     }
     setBusy(false)
@@ -754,7 +751,10 @@ function EmployeeEntry({
     setBusy(true)
     const { error } = await supabase.from(table).delete().eq('id', id)
     if (error) setError(errorMessage(error))
-    else onChanged()
+    else {
+      toast(table === 'employee_bonuses' ? 'Prim silindi' : 'Avans silindi')
+      onChanged()
+    }
     setBusy(false)
   }
 
@@ -783,11 +783,6 @@ function EmployeeEntry({
         <div className="mb-2">
           <ErrorBox message={error} />
         </div>
-      )}
-      {saved && (
-        <p className="mb-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800">
-          ✓ {saved}
-        </p>
       )}
 
       {kind === null ? (

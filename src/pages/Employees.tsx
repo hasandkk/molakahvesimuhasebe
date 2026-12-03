@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
+import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import { fetchAllEmployees, fetchAllStands, invalidateRefData } from '../lib/refData'
 import { addDays, today } from '../lib/date'
@@ -285,6 +286,7 @@ function HomeStandPicker({
   stands: Stand[]
   onSaved: () => void
 }) {
+  const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -303,6 +305,8 @@ function HomeStandPicker({
           : errorMessage(error),
       )
     } else {
+      const stand = stands.find((st) => st.id === value)
+      toast(stand ? `${stand.name} standına sabitlendi` : 'Otomatik yerleşime alındı')
       invalidateRefData()
       onSaved()
     }
@@ -341,7 +345,7 @@ function HomeStandPicker({
 function NoteEditor({ employee, onSaved }: { employee: Employee; onSaved: () => void }) {
   const [value, setValue] = useState(employee.note ?? '')
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const toast = useToast()
   const [error, setError] = useState<string | null>(null)
 
   const dirty = value.trim() !== (employee.note ?? '').trim()
@@ -355,8 +359,7 @@ function NoteEditor({ employee, onSaved }: { employee: Employee; onSaved: () => 
       .eq('id', employee.id)
     if (error) setError(errorMessage(error))
     else {
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+      toast('Not kaydedildi')
       invalidateRefData()
       onSaved()
     }
@@ -382,9 +385,9 @@ function NoteEditor({ employee, onSaved }: { employee: Employee; onSaved: () => 
           <ErrorBox message={error} />
         </div>
       )}
-      {(dirty || saved) && (
+      {dirty && (
         <Button size="sm" className="mt-2" onClick={() => void save()} disabled={busy || !dirty}>
-          {saved ? '✓ Kaydedildi' : 'Notu kaydet'}
+          Notu kaydet
         </Button>
       )}
     </div>

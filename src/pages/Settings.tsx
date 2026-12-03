@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
+import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import { invalidateRefData } from '../lib/refData'
 import { money, parseNumber } from '../lib/format'
@@ -53,6 +54,7 @@ export default function Settings() {
 }
 
 function StandsPanel() {
+  const toast = useToast()
   const [name, setName] = useState('')
   const [location, setLocation] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
@@ -66,12 +68,13 @@ function StandsPanel() {
     return (data ?? []) as Stand[]
   }, [])
 
-  async function run(fn: () => Promise<{ error: { message: string } | null }>) {
+  async function run(fn: () => Promise<{ error: { message: string } | null }>, done: string) {
     setBusy(true)
     setActionError(null)
     const { error } = await fn()
     if (error) setActionError(errorMessage(error))
     else {
+      toast(done)
       invalidateRefData()
       reload()
     }
@@ -85,6 +88,7 @@ function StandsPanel() {
       supabase
         .from('stands')
         .insert({ name: name.trim(), location: location.trim() || null, sort_order: (data?.length ?? 0) + 1 }),
+      `${name.trim()} eklendi`,
     )
     if (ok) {
       setName('')
@@ -108,12 +112,16 @@ function StandsPanel() {
         .from('stands')
         .update({ name: draft.name.trim(), location: draft.location.trim() || null })
         .eq('id', stand.id),
+      'Stand güncellendi',
     )
     if (ok) setEditing(null)
   }
 
   async function toggle(stand: Stand) {
-    await run(async () => supabase.from('stands').update({ is_active: !stand.is_active }).eq('id', stand.id))
+    await run(
+      async () => supabase.from('stands').update({ is_active: !stand.is_active }).eq('id', stand.id),
+      stand.is_active ? `${stand.name} pasife alındı` : `${stand.name} aktif`,
+    )
   }
 
   return (
@@ -199,6 +207,7 @@ function StandsPanel() {
 type DeleteTarget = { id: string; name: string; shifts: number; bonuses: number }
 
 function EmployeesPanel() {
+  const toast = useToast()
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [wage, setWage] = useState('')
@@ -215,12 +224,13 @@ function EmployeesPanel() {
     return (data ?? []) as Employee[]
   }, [])
 
-  async function run(fn: () => Promise<{ error: { message: string } | null }>) {
+  async function run(fn: () => Promise<{ error: { message: string } | null }>, done: string) {
     setBusy(true)
     setActionError(null)
     const { error } = await fn()
     if (error) setActionError(errorMessage(error))
     else {
+      toast(done)
       invalidateRefData()
       reload()
     }
@@ -237,6 +247,7 @@ function EmployeesPanel() {
         daily_wage: wage.trim() ? parseNumber(wage) : null,
         wage_mode: mode,
       }),
+      `${name.trim()} eklendi`,
     )
     if (ok) {
       setName('')
@@ -271,17 +282,22 @@ function EmployeesPanel() {
           daily_wage: draft.wage.trim() ? parseNumber(draft.wage) : null,
         })
         .eq('id', employee.id),
+      'Çalışan güncellendi',
     )
     if (ok) setEditing(null)
   }
 
   async function changeMode(employee: Employee, next: WageMode) {
-    await run(async () => supabase.from('employees').update({ wage_mode: next }).eq('id', employee.id))
+    await run(
+      async () => supabase.from('employees').update({ wage_mode: next }).eq('id', employee.id),
+      'Ücret türü değişti',
+    )
   }
 
   async function toggle(employee: Employee) {
     await run(async () =>
       supabase.from('employees').update({ is_active: !employee.is_active }).eq('id', employee.id),
+      employee.is_active ? `${employee.full_name} pasife alındı` : `${employee.full_name} aktif`,
     )
   }
 
@@ -316,7 +332,10 @@ function EmployeesPanel() {
 
   async function confirmDelete() {
     if (!deleteTarget) return
-    const ok = await run(async () => supabase.from('employees').delete().eq('id', deleteTarget.id))
+    const ok = await run(
+      async () => supabase.from('employees').delete().eq('id', deleteTarget.id),
+      `${deleteTarget.name} silindi`,
+    )
     if (ok) setDeleteTarget(null)
   }
 
@@ -494,11 +513,11 @@ function EmployeesPanel() {
 type ProductWithVariants = Product & { product_variants: ProductVariant[] }
 
 function ProductsPanel() {
+  const toast = useToast()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [prices, setPrices] = useState<Record<string, string>>({})
-  const [savedId, setSavedId] = useState<string | null>(null)
 
   const { data, loading, error, reload } = useQuery(async () => {
     const { data, error } = await supabase
@@ -537,6 +556,7 @@ function ProductsPanel() {
 
     if (variantError) setActionError(errorMessage(variantError))
     else {
+      toast(`${name.trim()} eklendi`)
       setName('')
       invalidateRefData()
       reload()
@@ -555,8 +575,7 @@ function ProductsPanel() {
       .eq('id', variant.id)
     if (error) setActionError(errorMessage(error))
     else {
-      setSavedId(variant.id)
-      setTimeout(() => setSavedId(null), 1500)
+      toast(`${variant.size_label} fiyatı kaydedildi`)
       invalidateRefData()
       reload()
     }
@@ -571,6 +590,7 @@ function ProductsPanel() {
       .eq('id', product.id)
     if (error) setActionError(errorMessage(error))
     else {
+      toast(product.is_active ? `${product.name} pasife alındı` : `${product.name} aktif`)
       invalidateRefData()
       reload()
     }
@@ -632,7 +652,7 @@ function ProductsPanel() {
                   onClick={() => void savePrice(variant)}
                   disabled={busy}
                 >
-                  {savedId === variant.id ? '✓' : 'Kaydet'}
+                  Kaydet
                 </Button>
               </li>
             ))}

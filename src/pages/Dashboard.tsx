@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
@@ -6,6 +6,7 @@ import { fetchActiveStands, fetchAllEmployees } from '../lib/refData'
 import { formatLong, today, tomorrow, weekDays } from '../lib/date'
 import { buildShiftMessage, groupByStand, groupLabel } from '../lib/shiftMessage'
 import type { Employee, ShiftAssignment, Stand } from '../lib/types'
+import { useToast } from '../components/toast'
 import { Button, Card, Empty, ErrorBox, Spinner, Stat } from '../components/ui'
 
 type Data = {
@@ -47,7 +48,7 @@ async function load(): Promise<Data> {
 
 export default function Dashboard() {
   const { data, loading, error } = useQuery(load, [])
-  const [copied, setCopied] = useState(false)
+  const toast = useToast()
 
   const nameOf = useMemo(() => {
     const map = new Map((data?.employees ?? []).map((e) => [e.id, e.full_name]))
@@ -70,8 +71,7 @@ export default function Dashboard() {
   async function copyMessage() {
     try {
       await navigator.clipboard.writeText(message)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      toast('Mesaj kopyalandı — gruba yapıştırabilirsin')
     } catch {
       /* pano yoksa sessiz geç */
     }
@@ -143,7 +143,7 @@ export default function Dashboard() {
 
             {data.stands.length > 0 && (
               <Button className="mt-3 w-full" onClick={() => void copyMessage()}>
-                {copied ? '✓ Mesaj kopyalandı' : 'Gruba atılacak mesajı kopyala'}
+                Gruba atılacak mesajı kopyala
               </Button>
             )}
           </Card>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
+import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import {
   addMonths,
@@ -40,7 +41,7 @@ async function load(from: string, to: string): Promise<Expense[]> {
 export default function Expenses() {
   // Ay sonunda bakılıyor; varsayılan içinde bulunulan ay.
   const [month, setMonth] = useState(() => startOfMonth(today()))
-  const [copied, setCopied] = useState(false)
+  const toast = useToast()
 
   const from = month
   const to = endOfMonth(month)
@@ -79,8 +80,7 @@ export default function Expenses() {
   async function copyText() {
     try {
       await navigator.clipboard.writeText(ozetMetni)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      toast('Özet kopyalandı')
     } catch {
       /* pano yoksa sessiz geç */
     }
@@ -98,7 +98,7 @@ export default function Expenses() {
         <div className="flex shrink-0 gap-2">
           {rows.length > 0 && (
             <Button variant="secondary" size="sm" onClick={() => void copyText()}>
-              {copied ? '✓ Kopyalandı' : 'Özeti kopyala'}
+              Özeti kopyala
             </Button>
           )}
           <Button variant="secondary" size="sm" onClick={() => window.print()}>
@@ -250,7 +250,7 @@ function NewExpenseCard({
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const toast = useToast()
   const [error, setError] = useState<string | null>(null)
 
   async function add() {
@@ -275,8 +275,7 @@ function NewExpenseCard({
     else {
       setAmount('')
       setNote('')
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+      toast(`${spender} · ${money(value)} eklendi`)
       onAdded()
     }
     setBusy(false)
@@ -333,7 +332,7 @@ function NewExpenseCard({
       </div>
 
       <Button className="mt-3 w-full sm:w-auto" onClick={() => void add()} disabled={busy}>
-        {saved ? '✓ Eklendi' : 'Harcamayı ekle'}
+        Harcamayı ekle
       </Button>
     </CollapsibleCard>
   )
@@ -342,6 +341,7 @@ function NewExpenseCard({
 /* ------------------------------------------------------------ Liste satırı */
 
 function ExpenseRow({ expense, onChanged }: { expense: Expense; onChanged: () => void }) {
+  const toast = useToast()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -350,7 +350,10 @@ function ExpenseRow({ expense, onChanged }: { expense: Expense; onChanged: () =>
     setBusy(true)
     const { error } = await supabase.from('expenses').delete().eq('id', expense.id)
     if (error) setError(errorMessage(error))
-    else onChanged()
+    else {
+      toast('Harcama silindi')
+      onChanged()
+    }
     setBusy(false)
   }
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
+import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import { fetchActiveStands } from '../lib/refData'
 import { formatLong, formatShort, today } from '../lib/date'
@@ -76,7 +77,7 @@ export default function Stock() {
           <h1 className="text-lg font-semibold text-stone-900">Stok</h1>
           <p className="text-sm text-stone-500">{formatLong(date)}</p>
         </div>
-        <div className="w-full sm:w-72">
+        <div className="w-full sm:w-96">
           <DateNav value={date} onChange={setDate} />
         </div>
       </div>
@@ -159,7 +160,7 @@ function SalesTab({
   )
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const toast = useToast()
   const [error, setError] = useState<string | null>(null)
 
   const groups = useMemo(() => groupRows(rows), [rows])
@@ -202,8 +203,7 @@ function SalesTab({
 
     if (itemsError) setError(errorMessage(itemsError))
     else {
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+      toast('Satış kaydedildi')
       onSaved()
     }
     setBusy(false)
@@ -223,7 +223,7 @@ function SalesTab({
         title={alreadySaved ? 'Günlük satış (kayıtlı)' : 'Günlük satış'}
         action={
           <Button size="sm" onClick={() => void save()} disabled={busy} className="max-md:hidden">
-            {saved ? '✓ Kaydedildi' : 'Kaydet'}
+            Kaydet
           </Button>
         }
       >
@@ -290,7 +290,7 @@ function SalesTab({
 
       <StickyBar>
         <Button className="w-full" onClick={() => void save()} disabled={busy}>
-          {saved ? '✓ Kaydedildi' : `Satışı kaydet (${soldLines}/${rows.length} gramaj)`}
+          {`Satışı kaydet (${soldLines}/${rows.length} gramaj)`}
         </Button>
       </StickyBar>
     </>
@@ -315,7 +315,7 @@ function CountTab({
   )
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
+  const toast = useToast()
   const [error, setError] = useState<string | null>(null)
 
   const groups = useMemo(() => groupRows(rows), [rows])
@@ -374,8 +374,7 @@ function CountTab({
 
     if (itemsError) setError(errorMessage(itemsError))
     else {
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
+      toast('Sayım kaydedildi')
       onSaved()
     }
     setBusy(false)
@@ -410,7 +409,7 @@ function CountTab({
         title="Fiziki sayım"
         action={
           <Button size="sm" onClick={() => void save()} disabled={busy} className="max-md:hidden">
-            {saved ? '✓ Kaydedildi' : 'Kaydet'}
+            Kaydet
           </Button>
         }
       >
@@ -498,7 +497,7 @@ function CountTab({
 
       <StickyBar>
         <Button className="w-full" onClick={() => void save()} disabled={busy}>
-          {saved ? '✓ Kaydedildi' : `Sayımı kaydet (${filledRows.length}/${rows.length})`}
+          {`Sayımı kaydet (${filledRows.length}/${rows.length})`}
         </Button>
       </StickyBar>
     </>
@@ -518,6 +517,7 @@ function TransferTab({
   date: string
   onSaved: () => void
 }) {
+  const toast = useToast()
   const [direction, setDirection] = useState<'in' | 'out'>('in')
   const [values, setValues] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
@@ -565,6 +565,7 @@ function TransferTab({
     else {
       setValues({})
       setNote('')
+      toast(direction === 'in' ? 'Gelen transfer kaydedildi' : 'Giden transfer kaydedildi')
       onSaved()
     }
     setBusy(false)
@@ -574,7 +575,10 @@ function TransferTab({
     setBusy(true)
     const { error } = await supabase.from('stock_transfers').delete().eq('id', id)
     if (error) setError(errorMessage(error))
-    else onSaved()
+    else {
+      toast('Transfer silindi')
+      onSaved()
+    }
     setBusy(false)
   }
 

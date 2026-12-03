@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { addDays, formatLong, formatMonth, formatWeekday, today, weekDays } from '../lib/date'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
 
 export function Card({
@@ -209,24 +210,111 @@ export function Tabs<T extends string>({
   )
 }
 
+/**
+ * Hafta şeridi: seçili günün haftası Pzt–Paz hücreler halinde, tek dokunuşla
+ * gün seçilir. Oklar bir hafta kaydırır. Uzak bir tarihe atlamak için takvim
+ * düğmesi telefonun kendi tarih seçicisini açar.
+ */
 export function DateNav({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
-  const shift = (days: number) => {
-    const [y, m, d] = value.split('-').map(Number)
-    const next = new Date(y, m - 1, d + days)
-    const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(
-      next.getDate(),
-    ).padStart(2, '0')}`
-    onChange(iso)
+  const todayIso = today()
+  const days = weekDays(value)
+  const inThisWeek = days.includes(todayIso)
+  const pickerRef = useRef<HTMLInputElement>(null)
+
+  const openPicker = () => {
+    const el = pickerRef.current
+    if (!el) return
+    try {
+      el.showPicker()
+    } catch {
+      el.focus()
+      el.click()
+    }
   }
+
   return (
-    <div className="flex items-center gap-2">
-      <Button variant="secondary" size="icon" onClick={() => shift(-1)} aria-label="Önceki gün">
-        ‹
-      </Button>
-      <Input type="date" value={value} onChange={(e) => onChange(e.target.value)} className="flex-1" />
-      <Button variant="secondary" size="icon" onClick={() => shift(1)} aria-label="Sonraki gün">
-        ›
-      </Button>
+    <div className="rounded-2xl border border-stone-200 bg-white p-2 shadow-sm">
+      <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
+        <span className="text-sm font-semibold capitalize text-stone-800">{formatMonth(value)}</span>
+        <span className="flex items-center gap-1">
+          {!inThisWeek || value !== todayIso ? (
+            <button
+              type="button"
+              onClick={() => onChange(todayIso)}
+              className="rounded-lg px-2 py-1 text-xs font-semibold text-brand-800 active:bg-brand-50"
+            >
+              Bugün
+            </button>
+          ) : null}
+          <span className="relative">
+            <button
+              type="button"
+              onClick={openPicker}
+              aria-label="Takvimden tarih seç"
+              className="grid h-8 w-8 place-items-center rounded-lg text-stone-600 active:bg-stone-100"
+            >
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" aria-hidden>
+                <rect x="3.5" y="5.5" width="17" height="15" rx="2.5" />
+                <path d="M3.5 10h17M8 3.5v4M16 3.5v4" />
+              </svg>
+            </button>
+            <input
+              ref={pickerRef}
+              type="date"
+              value={value}
+              onChange={(e) => e.target.value && onChange(e.target.value)}
+              tabIndex={-1}
+              aria-hidden
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+            />
+          </span>
+        </span>
+      </div>
+      <div className="flex items-stretch gap-1">
+        <button
+          type="button"
+          onClick={() => onChange(addDays(value, -7))}
+          aria-label="Önceki hafta"
+          className="w-6 shrink-0 rounded-lg text-lg text-stone-500 active:bg-stone-100"
+        >
+          ‹
+        </button>
+        <div className="grid flex-1 grid-cols-7 gap-1">
+          {days.map((iso) => {
+            const selected = iso === value
+            const isToday = iso === todayIso
+            return (
+              <button
+                key={iso}
+                type="button"
+                onClick={() => onChange(iso)}
+                aria-pressed={selected}
+                aria-label={formatLong(iso)}
+                className={`flex min-w-0 flex-col items-center rounded-xl py-1.5 transition ${
+                  selected
+                    ? 'bg-brand-800 text-white shadow-sm'
+                    : isToday
+                      ? 'bg-gold-100 text-stone-900 ring-1 ring-gold-400'
+                      : 'text-stone-700 active:bg-stone-100'
+                }`}
+              >
+                <span className={`text-[10px] font-medium leading-tight ${selected ? 'text-white/80' : 'text-stone-500'}`}>
+                  {formatWeekday(iso)}
+                </span>
+                <span className="text-base font-semibold leading-tight tabular-nums">{Number(iso.slice(8))}</span>
+              </button>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          onClick={() => onChange(addDays(value, 7))}
+          aria-label="Sonraki hafta"
+          className="w-6 shrink-0 rounded-lg text-lg text-stone-500 active:bg-stone-100"
+        >
+          ›
+        </button>
+      </div>
     </div>
   )
 }

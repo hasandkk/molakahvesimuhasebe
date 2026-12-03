@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { Logo } from './Logo'
+import { ToastProvider } from './toast'
 import {
   IconExpenses,
   IconHome,
@@ -99,6 +100,7 @@ export default function Layout() {
   }, [moreOpen])
 
   return (
+    <ToastProvider>
     <div className="min-h-dvh md:flex">
       {/* Masaüstü kenar menüsü */}
       <aside className="hidden w-56 shrink-0 flex-col border-r border-stone-200 bg-white md:flex">
@@ -258,5 +260,6 @@ export default function Layout() {
         </nav>
       </div>
     </div>
+    </ToastProvider>
   )
 }
