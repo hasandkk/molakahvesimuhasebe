@@ -1,10 +1,11 @@
-import { Suspense, useEffect } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { Suspense, useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { Logo } from './Logo'
 import {
   IconExpenses,
   IconHome,
+  IconMore,
   IconPayroll,
   IconReports,
   IconSettings,
@@ -54,25 +55,48 @@ function PageSkeleton() {
 }
 
 /**
- * Alt menüde günlük/haftalık işler var. Tanımlar (stand, çalışan, ürün
- * ekleme) ayda bir açılıyor; alt menüde yer kaplamasın diye mobilde
- * başlıktaki dişliye taşındı, masaüstü kenar menüsünde duruyor.
+ * Alt menüde sadece sık kullanılan ekranlar var. Şu an az kullanılan Stok,
+ * Harcama ve Rapor alt barı kalabalık yapmasın diye tek bir "Diğer"
+ * düğmesinin arkasına alındı; dokununca küçük bir panelde açılıyor.
+ * Tanımlar (stand, çalışan, ürün ekleme) ayda bir açılıyor; mobilde başlıktaki
+ * dişlide. Masaüstü kenar menüsünde hepsi açık duruyor — orada yer sorunu yok.
  */
-const NAV = [
+const PRIMARY_NAV = [
   { to: '/', label: 'Özet', Icon: IconHome, end: true },
   { to: '/vardiya', label: 'Vardiya', Icon: IconShifts, end: false },
   { to: '/ekip', label: 'Ekip', Icon: IconTeam, end: false },
-  { to: '/stok', label: 'Stok', Icon: IconStock, end: false },
-  { to: '/harcama', label: 'Harcama', Icon: IconExpenses, end: false },
   { to: '/maas', label: 'Maaş', Icon: IconPayroll, end: false },
-  { to: '/raporlar', label: 'Rapor', Icon: IconReports, end: false },
 ]
+
+const MORE_NAV = [
+  { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },
+  { to: '/harcama', label: 'Harcama', hint: 'Hasan / Akın harcamaları', Icon: IconExpenses, end: false },
+  { to: '/raporlar', label: 'Rapor', hint: 'Geçmiş, PDF çıktılar', Icon: IconReports, end: false },
+]
+
+const NAV = [...PRIMARY_NAV, ...MORE_NAV]
 
 const SETTINGS_NAV = { to: '/tanimlar', label: 'Tanımlar', Icon: IconSettings, end: false }
 
 export default function Layout() {
   const { displayName, signOut } = useAuth()
   usePrefetchPages()
+
+  const { pathname } = useLocation()
+  const [moreOpen, setMoreOpen] = useState(false)
+  // Hangi "Diğer" ekranındayız? Alt barda düğmenin etiketi onu göstersin.
+  const currentMore = MORE_NAV.find((item) => pathname.startsWith(item.to))
+
+  // Sayfa değişince paneli kapat
+  useEffect(() => setMoreOpen(false), [pathname])
+
+  // Esc ile kapat
+  useEffect(() => {
+    if (!moreOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMoreOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [moreOpen])
 
   return (
     <div className="min-h-dvh md:flex">
@@ -143,9 +167,48 @@ export default function Layout() {
           </div>
         </main>
 
+        {/* "Diğer" paneli — alt barın hemen üstünde açılır */}
+        {moreOpen && (
+          <>
+            <button
+              aria-label="Kapat"
+              onClick={() => setMoreOpen(false)}
+              className="fixed inset-0 z-30 bg-stone-900/30 md:hidden"
+            />
+            <div
+              role="dialog"
+              aria-label="Diğer ekranlar"
+              className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-stone-200 bg-white p-2 shadow-xl md:hidden"
+            >
+              <ul>
+                {MORE_NAV.map((item) => (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-xl px-3 py-3 transition active:bg-stone-100 ${
+                          isActive ? 'bg-brand-50' : ''
+                        }`
+                      }
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-800">
+                        <item.Icon className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-stone-900">{item.label}</span>
+                        <span className="block text-xs text-stone-500">{item.hint}</span>
+                      </span>
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
+
         {/* Mobil alt menü */}
-        <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-7 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-          {NAV.map((item) => (
+        <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+          {PRIMARY_NAV.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -170,6 +233,28 @@ export default function Layout() {
               )}
             </NavLink>
           ))}
+
+          {/* Diğer: Stok, Harcama, Rapor. O ekranlardan birindeyken etiketi onun adını alır. */}
+          <button
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={moreOpen}
+            className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[10px] font-medium leading-none transition ${
+              currentMore || moreOpen ? 'text-brand-800' : 'text-stone-500'
+            }`}
+          >
+            <span
+              className={`grid h-7 w-10 place-items-center rounded-lg transition ${
+                currentMore || moreOpen ? 'bg-brand-100' : ''
+              }`}
+            >
+              {currentMore ? (
+                <currentMore.Icon className="h-[18px] w-[18px]" />
+              ) : (
+                <IconMore className="h-[18px] w-[18px]" />
+              )}
+            </span>
+            <span className="w-full truncate text-center">{currentMore?.label ?? 'Diğer'}</span>
+          </button>
         </nav>
       </div>
     </div>

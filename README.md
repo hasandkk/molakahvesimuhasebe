@@ -16,9 +16,11 @@ React + Vite + TypeScript + Tailwind, arka planda Supabase (Postgres + Auth).
 | **Raporlar** | Üç sekme: **Özet** (stand ve çalışan başına vardiya sayıları) · **Vardiya geçmişi** (gün gün kim hangi standda, hangi saatte; çalışana göre süzülebilir) · **Satış geçmişi** (hangi gün hangi standda ne satıldı + sayım farkları). Her sekme **PDF olarak yazdırılabilir** |
 | **Tanımlar** | Stand ve çalışan ekleme, **isim/bilgi düzenleme**, pasifleştirme; çalışan silme (geçmişi varsa uyarır) · kahve çeşidi yönetimi |
 
-Telefonda alt menüde günlük/haftalık işler var (Özet · Vardiya · Ekip · Stok ·
-Harcama · Maaş · Rapor); ayda bir açılan **Tanımlar** başlıktaki dişliye taşındı. Masaüstünde
-hepsi kenar menüsünde.
+Telefonda alt menüde sık kullanılanlar var: **Özet · Vardiya · Ekip · Maaş ·
+Diğer**. Şu an az kullanılan **Stok, Harcama ve Rapor** “Diğer” düğmesinin
+arkasında; dokununca alt barın üstünde küçük bir panelde açılır. Bu
+ekranlardan birindeyken düğme o ekranın adını ve ikonunu alır. Ayda bir
+açılan **Tanımlar** başlıktaki dişlide. Masaüstünde hepsi kenar menüsünde açık.
 
 Stand sayısı sabit değil — “Tanımlar” ekranından istediğin kadar stand ekler,
 kullanmadığını pasifleştirirsin. Tüm ekranlar aktif standları otomatik takip eder.
