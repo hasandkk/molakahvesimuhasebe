@@ -11,12 +11,13 @@ React + Vite + TypeScript + Tailwind, arka planda Supabase (Postgres + Auth).
 | **Vardiya**  | **Gün** görünümünde plan yapılır, **Hafta** görünümünde tüm hafta tek ekranda görülür. Standart vardiyalar 08:00–15:30 ve 15:30–23:00; saatler değiştirilebilir. Aynı vardiyada birden fazla kişi çalışabilir, eğitime gelenler ayrı tür olarak yazılır. Saat çakışması uyarı verir. Mesaj stand bazlı veya toplu kopyalanır |
 | **Harcama**  | İşletme harcamaları. Girerken **Hasan** ya da **Akın** seçilir, tutar ve serbest açıklama yazılır; ay sonunda kim ne kadar harcamış tek ekranda. PDF olarak da çıkar |
 | **Maaş**     | Haftalık ödeme listesi (pazartesi ödemesi), prim ve **ön ödeme (avans)** girişi, ücret kademeleri. PDF olarak imza sütunlu ödeme listesi çıkarır |
+| **Ekip**     | Kaç aktif çalışan var, **bugün ve yarın kim nerede**, önümüzdeki 14 gün kimin hangi standda olacağı, son 30 günde nerede kaç vardiya çalıştığı, ilk vardiya tarihi ve toplam vardiya. Telefona dokununca arar. Kişi başına serbest **not** (adres, IBAN, müsait olmadığı günler…). Önümüzdeki 7 günde vardiyası olmayanlar için uyarı |
 | **Stok**     | **Günlük satış** girişi (asıl günlük iş) · **Sayım** ile ara sıra fiziki kontrol ve fire/kayıp tespiti · depodan standa **transfer** |
 | **Raporlar** | Üç sekme: **Özet** (stand ve çalışan başına vardiya sayıları) · **Vardiya geçmişi** (gün gün kim hangi standda, hangi saatte; çalışana göre süzülebilir) · **Satış geçmişi** (hangi gün hangi standda ne satıldı + sayım farkları). Her sekme **PDF olarak yazdırılabilir** |
 | **Tanımlar** | Stand ve çalışan ekleme, **isim/bilgi düzenleme**, pasifleştirme; çalışan silme (geçmişi varsa uyarır) · kahve çeşidi yönetimi |
 
-Telefonda alt menüde günlük/haftalık işler var (Özet · Vardiya · Stok · Harcama ·
-Maaş · Rapor); ayda bir açılan **Tanımlar** başlıktaki dişliye taşındı. Masaüstünde
+Telefonda alt menüde günlük/haftalık işler var (Özet · Vardiya · Ekip · Stok ·
+Harcama · Maaş · Rapor); ayda bir açılan **Tanımlar** başlıktaki dişliye taşındı. Masaüstünde
 hepsi kenar menüsünde.
 
 Stand sayısı sabit değil — “Tanımlar” ekranından istediğin kadar stand ekler,

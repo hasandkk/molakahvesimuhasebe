@@ -90,3 +90,14 @@ export function IconExpenses({ className }: IconProps) {
     </svg>
   )
 }
+
+export function IconTeam({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="9" cy="8.5" r="3" />
+      <path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+      <circle cx="16.5" cy="9.5" r="2.4" />
+      <path d="M15.5 14.6c2.4-.3 4.4 1.2 5 4.4" />
+    </svg>
+  )
+}
