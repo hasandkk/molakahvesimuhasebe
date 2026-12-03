@@ -208,8 +208,15 @@ ilgisiz renkler taşıyorlardı.
 - **Stand renkleri:** her standın kalıcı bir rengi var — Feneryolu camgöbeği,
   Kelkit Vadisi çivit, Ziyade Opet turuncu. Vardiya, Ekip, Özet ve Rapor
   ekranlarında adın yanında nokta, stand kartlarının üstünde ince şerit olarak
-  görünür. Renk addan bulunur (`src/lib/standColor.ts`); yeni açılan stand
-  otomatik olarak boştaki bir rengi alır.
+  görünür, kart başlığı da hafifçe o renge boyanır. Renk addan bulunur
+  (`src/lib/standColor.ts`); yeni açılan stand otomatik olarak boştaki bir
+  rengi alır. Gece modunda aynı renklerin daha parlak tonları kullanılıyor
+  (`--stand-0…7`) — koyu zeminde gündüz tonları sönük kalıyordu.
+- **Logo** (sol üst) Özet sayfasına götürür.
+- **Çıkış** başlıktan kaldırıldı (yanlışlıkla basılıyordu); Tanımlar ekranının
+  en altındaki “Hesap” kartında.
+- **Çalışan arama:** Tanımlar → Çalışanlar listesinin üstünde. Türkçe harf
+  farkını yok sayar (“sevval” → Şevval); 3+ rakamla telefona göre de bulur.
 - **Baş harf yuvarlakları:** çalışan adları Vardiya, Ekip ve Maaş listelerinde
   renkli baş harfleriyle görünür; aynı kişi her ekranda aynı renktedir.
 - **Rakamlar:** özet kutularındaki ve maaş listesindeki tutarlar iri ve kalın —
@@ -219,8 +226,11 @@ ilgisiz renkler taşıyorlardı.
   (`@fontsource-variable/jost`), dışarıdan indirilmiyor, Türkçe harfleri var.
 - **Altın vurgular:** seçili alt menü sekmesinin üstünde, seçili sekmenin
   altında ve başlık çizgisinde ince altın çizgi.
-- **Gece modu:** telefon karanlık temadaysa uygulama da kendiliğinden koyu
-  açılır. `src/index.css` sonunda renk değişkenleri yeniden tanımlanıyor;
+- **Gece modu:** başlığın sağ üstündeki ay/güneş düğmesiyle açılıp kapanır;
+  seçim o cihazda hatırlanır. Hiç seçilmediyse telefonun temasına uyar.
+  `html[data-theme="dark"]` ile çalışıyor (`src/lib/theme.ts`, ilk ayar
+  açılışta renk zıplamasın diye `index.html`'deki küçük betikte).
+  `src/index.css` sonunda renk değişkenleri yeniden tanımlanıyor;
   PDF/yazdırma her zaman açık renkli kalır. Bordo/yeşil zemin üstündeki yazılar
   için `text-white` yerine `text-onbrand` kullanılıyor — gece modunda beyaz
   zemin rengi koyulaştığı için.

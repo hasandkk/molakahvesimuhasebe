@@ -22,10 +22,13 @@ export function Card({
   return (
     <section
       className={`overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm ${className}`}
-      style={accent ? { borderTopColor: accent, borderTopWidth: 3 } : undefined}
+      style={accent ? { borderTopColor: accent, borderTopWidth: 4 } : undefined}
     >
       {(title || action) && (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
+        <header
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3"
+          style={accent ? { background: `color-mix(in srgb, ${accent} 12%, transparent)` } : undefined}
+        >
           <h2 className="min-w-0 font-display text-[15px] font-semibold text-stone-800">{title}</h2>
           {action}
         </header>
@@ -339,7 +342,7 @@ export function StickyBar({ children }: { children: ReactNode }) {
 }
 
 /** Standın kalıcı renk noktası. */
-export function StandDot({ name, className = 'h-2.5 w-2.5' }: { name: string | null | undefined; className?: string }) {
+export function StandDot({ name, className = 'h-3 w-3' }: { name: string | null | undefined; className?: string }) {
   return (
     <span
       aria-hidden

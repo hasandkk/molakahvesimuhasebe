@@ -31,8 +31,20 @@
   --font-display: 'Jost Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Stand renkleri (src/lib/standColor.ts). Gece modunda daha parlak hâlleri var. */
+:root {
+  --stand-0: #0f8a7e;
+  --stand-1: #4f46e5;
+  --stand-2: #ea7a1a;
+  --stand-3: #9333ea;
+  --stand-4: #0284c7;
+  --stand-5: #65a30d;
+  --stand-6: #db2777;
+  --stand-7: #b45309;
+}
+
 html {
-  color-scheme: light dark;
+  color-scheme: light;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -252,14 +264,27 @@ input[type='number'] {
 }
 
 /*
- * Gece modu. Telefon karanlık temadaysa kendiliğinden açılır. Renk
+ * Gece modu. html'deki data-theme="dark" ile açılır: başlıktaki düğmeyle
+ * seçilir, seçilmediyse telefonun temasına uyulur (src/lib/theme.ts). Renk
  * değişkenleri yeniden tanımlanıyor: gri skala tersine dönüyor, açık
  * zeminler (brand-50, red-50…) koyulaşıyor, koyu yazılar açılıyor. Sınıf
  * isimleri değişmediği için sayfalara dokunmak gerekmedi.
  * "screen" şartı: PDF/yazdırma her zaman açık renkli kalsın.
  */
-@media screen and (prefers-color-scheme: dark) {
-  :root {
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+
+    /* Stand renkleri: koyu zeminde sönük kalmasın diye daha parlak tonlar */
+    --stand-0: #2dd4bf;
+    --stand-1: #8b93ff;
+    --stand-2: #fb923c;
+    --stand-3: #c084fc;
+    --stand-4: #38bdf8;
+    --stand-5: #a3e635;
+    --stand-6: #f472b6;
+    --stand-7: #fbbf24;
+
     --color-white: #1f1b19;
 
     --color-stone-50: #282321;
@@ -318,10 +343,10 @@ input[type='number'] {
 
   /* Bordo hem düğme zemini hem yazı rengi olarak kullanılıyor. Zemin koyu
      bordo kalsın, yazı olarak kullanıldığında koyu zeminde okunsun. */
-  .text-brand-600,
-  .text-brand-700,
-  .text-brand-800,
-  .text-brand-900 {
+  :root[data-theme='dark'] .text-brand-600,
+  :root[data-theme='dark'] .text-brand-700,
+  :root[data-theme='dark'] .text-brand-800,
+  :root[data-theme='dark'] .text-brand-900 {
     color: #eaa8b8;
   }
 }

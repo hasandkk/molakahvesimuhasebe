@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
@@ -31,6 +32,7 @@ const DEFAULT_VARIANTS = [
 
 export default function Settings() {
   const [tab, setTab] = useState<Tab>('standlar')
+  const { displayName, signOut } = useAuth()
 
   return (
     <>
@@ -49,6 +51,19 @@ export default function Settings() {
       {tab === 'standlar' && <StandsPanel />}
       {tab === 'calisanlar' && <EmployeesPanel />}
       {tab === 'urunler' && <ProductsPanel />}
+
+      {/* Çıkış başlıkta yanlışlıkla basılıyordu; ayda bir gerekiyor, buraya alındı. */}
+      <Card title="Hesap">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs text-stone-500">Giriş yapan</div>
+            <div className="truncate text-sm font-medium text-stone-800">{displayName}</div>
+          </div>
+          <Button variant="danger" size="sm" className="shrink-0" onClick={() => void signOut()}>
+            Çıkış yap
+          </Button>
+        </div>
+      </Card>
     </>
   )
 }
@@ -206,8 +221,22 @@ function StandsPanel() {
 /** Silme onayı için: bu çalışana bağlı kaç kayıt var? */
 type DeleteTarget = { id: string; name: string; shifts: number; bonuses: number }
 
+/** Arama için: büyük/küçük harf ve Türkçe harf farkını yok say ("sevval" → Şevval). */
+function normalize(text: string) {
+  return text
+    .toLocaleLowerCase('tr')
+    .replace(/ç/g, 'c')
+    .replace(/ğ/g, 'g')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ş/g, 's')
+    .replace(/ü/g, 'u')
+    .trim()
+}
+
 function EmployeesPanel() {
   const toast = useToast()
+  const [query, setQuery] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [wage, setWage] = useState('')
@@ -330,6 +359,18 @@ function EmployeesPanel() {
     setBusy(false)
   }
 
+  const filtered = useMemo(() => {
+    const list = data ?? []
+    const q = normalize(query)
+    if (!q) return list
+    const digits = q.replace(/\D/g, '')
+    return list.filter(
+      (e) =>
+        normalize(e.full_name).includes(q) ||
+        (digits.length >= 3 && (e.phone ?? '').replace(/\D/g, '').includes(digits)),
+    )
+  }, [data, query])
+
   async function confirmDelete() {
     if (!deleteTarget) return
     const ok = await run(
@@ -373,12 +414,48 @@ function EmployeesPanel() {
         </Button>
       </CollapsibleCard>
 
-      <Card title="Çalışanlar">
+      <Card
+        title="Çalışanlar"
+        action={
+          data && data.length > 0 ? (
+            <span className="text-xs text-stone-500">
+              {filtered.length === data.length ? `${data.length} kişi` : `${filtered.length} / ${data.length}`}
+            </span>
+          ) : undefined
+        }
+      >
         {error && <ErrorBox message={error} />}
         {loading && !data && <Spinner />}
         {data && data.length === 0 && <Empty>Henüz çalışan yok.</Empty>}
+        {data && data.length > 0 && (
+          <div className="relative mb-2">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden
+              className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-stone-400"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+            >
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4.5 4.5" />
+            </svg>
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="İsim ya da telefon ara"
+              aria-label="Çalışan ara"
+              className="pl-10"
+            />
+          </div>
+        )}
+        {data && data.length > 0 && filtered.length === 0 && (
+          <Empty>“{query}” ile eşleşen çalışan yok.</Empty>
+        )}
         <ul className="divide-y divide-stone-100">
-          {data?.map((employee) => (
+          {filtered.map((employee) => (
             <li key={employee.id} className="py-2.5 text-sm">
               {editing === employee.id ? (
                 <div className="space-y-2">

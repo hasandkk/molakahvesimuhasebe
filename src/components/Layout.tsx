@@ -1,17 +1,20 @@
 import { Suspense, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { useTheme } from '../lib/theme'
 import { Logo } from './Logo'
 import { ToastProvider } from './toast'
 import {
   IconExpenses,
   IconHome,
+  IconMoon,
   IconMore,
   IconPayroll,
   IconReports,
   IconSettings,
   IconShifts,
   IconStock,
+  IconSun,
   IconTeam,
 } from './icons'
 
@@ -81,7 +84,11 @@ const SETTINGS_NAV = { to: '/tanimlar', label: 'Tanımlar', Icon: IconSettings, 
 
 export default function Layout() {
   const { displayName, signOut } = useAuth()
+  const { theme, toggle: toggleTheme } = useTheme()
   usePrefetchPages()
+  // Düğme gidilecek modu gösterir: gecedeyken güneş, gündüzdeyken ay.
+  const ThemeIcon = theme === 'dark' ? IconSun : IconMoon
+  const themeLabel = theme === 'dark' ? 'Gündüz moduna geç' : 'Gece moduna geç'
 
   const { pathname } = useLocation()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -105,7 +112,9 @@ export default function Layout() {
       {/* Masaüstü kenar menüsü */}
       <aside className="hidden w-56 shrink-0 flex-col border-r border-stone-200 bg-white md:flex">
         <div className="px-4 py-5">
-          <Logo />
+          <Link to="/" aria-label="Özet sayfasına git" className="inline-block rounded-lg">
+            <Logo />
+          </Link>
           <div className="mt-1 text-xs text-stone-500">Stand yönetimi</div>
         </div>
         <nav className="flex-1 space-y-1 px-2">
@@ -128,6 +137,13 @@ export default function Layout() {
           ))}
         </nav>
         <div className="border-t border-stone-200 p-3">
+          <button
+            onClick={toggleTheme}
+            className="mb-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-stone-600 hover:bg-stone-100"
+          >
+            <ThemeIcon className="h-[18px] w-[18px]" />
+            {theme === 'dark' ? 'Gündüz modu' : 'Gece modu'}
+          </button>
           <div className="truncate px-1 pb-2 text-xs text-stone-500">{displayName}</div>
           <button
             onClick={() => void signOut()}
@@ -141,8 +157,18 @@ export default function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobil başlık — kaydırırken üstte kalır */}
         <header className="sticky top-0 z-20 flex items-center justify-between border-b border-gold-300/60 bg-white/95 px-4 py-3 backdrop-blur md:hidden">
-          <Logo size="sm" />
+          <Link to="/" aria-label="Özet sayfasına git" className="-m-1 rounded-lg p-1 active:bg-stone-100">
+            <Logo size="sm" />
+          </Link>
           <span className="-mr-2 flex items-center gap-1">
+            <button
+              onClick={toggleTheme}
+              aria-label={themeLabel}
+              title={themeLabel}
+              className="grid h-9 w-9 place-items-center rounded-lg text-stone-700 active:bg-stone-100"
+            >
+              <ThemeIcon className="h-[19px] w-[19px]" />
+            </button>
             <NavLink
               to={SETTINGS_NAV.to}
               aria-label="Tanımlar"
@@ -154,12 +180,6 @@ export default function Layout() {
             >
               <SETTINGS_NAV.Icon className="h-[18px] w-[18px]" />
             </NavLink>
-            <button
-              onClick={() => void signOut()}
-              className="rounded-lg px-2 py-1 text-xs text-stone-500 active:bg-stone-100"
-            >
-              Çıkış
-            </button>
           </span>
         </header>
 
