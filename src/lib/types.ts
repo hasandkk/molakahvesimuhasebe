@@ -31,6 +31,12 @@ export type Employee = {
   wage_mode: WageMode
   note: string | null
   is_active: boolean
+  /**
+   * Elle sabitlenmiş "genelde gittiği" stand. Kolon 0001_init.sql tekrar
+   * çalıştırılana kadar veritabanında yok; o zaman alan hiç gelmez ve Ekip
+   * ekranı geçmiş vardiyalardan hesaplar.
+   */
+  home_stand_id?: string | null
 }
 
 export type Product = {

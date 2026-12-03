@@ -141,6 +141,13 @@ alter table public.employees
   add constraint employees_wage_mode_check
   check (wage_mode in ('kademeli', 'odemesiz'));
 
+-- Çalışanın "genelde gittiği" stand. Boşsa Ekip ekranı bunu son 30 günün
+-- vardiyalarından kendisi hesaplıyor; doluysa elle sabitlenmiş demektir.
+-- Stand silinirse kolon boşa düşer, çalışan otomatik gruplamaya döner.
+alter table public.employees
+  add column if not exists home_stand_id uuid references public.stands(id) on delete set null;
+create index if not exists employees_home_stand_idx on public.employees (home_stand_id);
+
 -- ---------------------------------------------------------------------
 -- products / product_variants — kahve çeşitleri ve gramajları
 --   variant.unit = 'adet'  -> paketli (100g / 250g / 500g / 1kg)
