@@ -15,11 +15,30 @@ import tailwindcss from '@tailwindcss/vite'
  * SUPABASE_JWT_SECRET, POSTGRES_*) bilerek dışarıda: tarayıcı paketine
  * asla girmemeli. Bu yüzden envPrefix genişletilmedi.
  */
+/** Panele yapıştırırken araya giren tırnak ve boşlukları at. */
+function clean(value: string | undefined) {
+  return (value ?? '').trim().replace(/^['"`]+|['"`]+$/g, '').trim()
+}
+
+/**
+ * Adres elle girilirken sık yapılan hataları düzelt: başında https://
+ * yok, sonunda / ya da /rest/v1 var, ya da sadece proje kimliği yazılmış.
+ * Supabase istemcisi geçersiz adreste hata fırlatıyor ve sayfa bomboş
+ * kalıyordu.
+ */
+function normalizeUrl(value: string) {
+  let url = clean(value)
+  if (!url) return ''
+  if (/^[a-z0-9]{20}$/.test(url)) url = `${url}.supabase.co`
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`
+  return url.replace(/\/+(rest|auth)\/v1\/?$/i, '').replace(/\/+$/, '')
+}
+
 function supabaseEnv(mode: string) {
   const env = loadEnv(mode, process.cwd(), '')
-  const pick = (...names: string[]) => names.map((n) => env[n]).find((v) => v && v.trim())?.trim() ?? ''
+  const pick = (...names: string[]) => names.map((n) => clean(env[n])).find((v) => v) ?? ''
   return {
-    url: pick('VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL'),
+    url: normalizeUrl(pick('VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL')),
     anonKey: pick(
       'VITE_SUPABASE_ANON_KEY',
       'NEXT_PUBLIC_SUPABASE_ANON_KEY',

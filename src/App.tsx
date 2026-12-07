@@ -2,7 +2,7 @@ import { lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { useAuth } from './lib/auth'
-import { supabaseConfigured } from './lib/supabase'
+import { supabaseConfigured, supabaseProblem } from './lib/supabase'
 import Login from './pages/Login'
 
 // Sayfalar ayrı paketlere bölünüyor: ilk açılışta sadece Özet ekranının
@@ -24,10 +24,11 @@ export default function App() {
       <div className="mx-auto max-w-lg p-6">
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
           <p className="font-semibold">Supabase bağlantısı yapılandırılmamış.</p>
+          <p className="mt-2 break-words">{supabaseProblem}</p>
           <p className="mt-2">
-            Proje kökündeki <code className="rounded bg-amber-100 px-1">.env.example</code> dosyasını{' '}
-            <code className="rounded bg-amber-100 px-1">.env</code> olarak kopyalayıp Supabase URL ve anon
-            key değerlerini gir, sonra sunucuyu yeniden başlat.
+            Vercel → Settings → Environment Variables’ta <code className="rounded bg-amber-100 px-1">VITE_SUPABASE_URL</code>{' '}
+            ve <code className="rounded bg-amber-100 px-1">VITE_SUPABASE_ANON_KEY</code>’i (ya da Supabase
+            entegrasyonunu) kontrol et, sonra yeniden yayınla. Yerelde: <code className="rounded bg-amber-100 px-1">.env</code>.
           </p>
         </div>
       </div>

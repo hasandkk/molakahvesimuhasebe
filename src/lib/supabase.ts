@@ -1,16 +1,33 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || ''
+const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || ''
 
-export const supabaseConfigured = Boolean(url && anonKey)
-
-if (!supabaseConfigured) {
-  console.warn(
-    'VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY tanımlı değil. .env.example dosyasını .env olarak kopyala.',
-  )
+/**
+ * Bağlantı ayarı neden kullanılamıyor? Boşsa sorun yok demektir.
+ * Supabase istemcisi geçersiz adreste hata fırlatıyor; bu kontrol olmadan
+ * bütün sayfa bomboş kalıyordu. Artık ekranda sebebi yazıyor.
+ */
+function configProblem(): string {
+  if (!url && !anonKey) return 'Supabase adresi ve anahtarı tanımlı değil.'
+  if (!url) return 'Supabase adresi (VITE_SUPABASE_URL) tanımlı değil.'
+  if (!anonKey) return 'Supabase anon anahtarı (VITE_SUPABASE_ANON_KEY) tanımlı değil.'
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error()
+  } catch {
+    return `Supabase adresi geçersiz: “${url}”. https://xxxx.supabase.co biçiminde olmalı.`
+  }
+  return ''
 }
 
-export const supabase = createClient(url ?? 'http://localhost', anonKey ?? 'anon', {
-  auth: { persistSession: true, autoRefreshToken: true },
-})
+export const supabaseProblem = configProblem()
+export const supabaseConfigured = supabaseProblem === ''
+
+if (!supabaseConfigured) console.warn(supabaseProblem)
+
+export const supabase = createClient(
+  supabaseConfigured ? url : 'http://localhost',
+  supabaseConfigured ? anonKey : 'anon',
+  { auth: { persistSession: true, autoRefreshToken: true } },
+)
