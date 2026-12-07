@@ -204,13 +204,28 @@ Renkler ürün ambalajından alındı: gövde rengi **derin bordo** (`brand-700`
 `#6b1f32`), vurgu **altın** (`gold-500`, `#c9a259`). Tailwind teması
 `src/index.css` içindeki `@theme` bloğunda.
 
-Logo ambalajdaki kilidi tekrar eder: altın kare çerçeve, içinde geometrik
-"MOLA". Tek çizim `src/components/Logo.tsx` ve `public/logo.svg` içinde;
-PWA/sekme ikonları (`icon-192`, `icon-512`, `icon-maskable-512`,
-`apple-touch-icon`, `favicon-32`) bu çizimden üretildi.
+Logo: bordo zemin üzerinde kahvesini yudumlayan kadın silueti (altın).
+Kaynak görsel `design/logo-kaynak.jpg` (2048×2048, zemin `#6c1a30`). Tüm
+simgeler ondan kırpılıp küçültüldü:
 
-Ambalajdaki dikey tarama dokusu bilerek alınmadı — 32-48 pikselde harfleri
-parçalayıp okunmaz hale getiriyor. Altın, beyaz üzerinde metin için yeterli
+| Dosya | Kullanım | Kırpma |
+|---|---|---|
+| `icon-v2-192/512.png` | PWA genel simge | figür ~%80, köşeler yuvarlak |
+| `icon-v2-maskable-192/512.png` | Android ana ekran | daha geniş — Android daireye kırpınca el/buhar kesilmesin |
+| `apple-touch-icon-v2.png` | iPhone ana ekran | tam kare (köşeleri iOS yuvarlar) |
+| `favicon-v2-32/64.png` | tarayıcı sekmesi | sıkı kırpma |
+| `logo-v2-256/512.webp` | uygulama içi rozet, açılış ekranı | — |
+
+Dosya adları sürümlü (`-v2`): Android ana ekran simgesini ilk eklendiği
+günkü haliyle saklıyordu (ağustostaki fincan simgesi); ad değişince yenisini
+çekiyor. Logo değişirse `-v3` yap, `index.html` ve `manifest.webmanifest`'i güncelle.
+
+Açılış ekranı: `index.html` içinde, uygulama kodu inene kadar bordo zemin
+üzerinde logo; oturum kontrolü sürerken `src/components/Splash.tsx` aynısını
+gösterir. Manifest `background_color` aynı bordo — ana ekrandan açılırken
+Android'in kendi açılış ekranı da bununla uyumlu.
+
+Altın, beyaz üzerinde metin için yeterli
 kontrastı vermediğinden yazıda kullanılmaz; sadece işarette durur.
 
 Menü ikonları tek renk çizgi ikonlar (`src/components/icons.tsx`). Önceden

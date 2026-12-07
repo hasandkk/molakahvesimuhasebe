@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 import { useAuth } from './lib/auth'
 import { supabaseConfigured, supabaseProblem } from './lib/supabase'
 import Login from './pages/Login'
+import { Splash } from './components/Splash'
 
 // Sayfalar ayrı paketlere bölünüyor: ilk açılışta sadece Özet ekranının
 // kodu iniyor, diğerleri o sekmeye geçildiğinde yükleniyor.
@@ -36,7 +37,7 @@ export default function App() {
   }
 
   if (loading) {
-    return <div className="grid min-h-dvh place-items-center text-sm text-stone-500">Yükleniyor…</div>
+    return <Splash />
   }
 
   if (!session) return <Login />

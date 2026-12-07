@@ -22,10 +22,13 @@
     <title>Mola Kahvesi — Yönetim</title>
 
     <!-- SVG'yi destekleyen tarayıcılar onu seçer, diğerleri PNG'ye düşer -->
-    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Simge dosya adları sürümlü (-v2): telefon eski simgeyi önbellekte
+         tutuyordu; ad değişince yenisini çekmek zorunda kalıyor. -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-v2-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-v2-64.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-v2-192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-v2.png" />
+    <link rel="preload" as="image" href="/logo-v2-256.webp" type="image/webp" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
     <!-- Ana ekrana eklendiğinde tarayıcı çubuğu olmadan, uygulama gibi açılsın -->
@@ -35,7 +38,10 @@
     <meta name="apple-mobile-web-app-title" content="Mola Kahvesi" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Açılış ekranı: uygulama kodu inene kadar boş sayfa yerine logo.
+         React ilk çizimde #root'un içini değiştirdiği için kendiliğinden kalkar;
+         giriş kontrolü sürerken App aynı ekranı gösterir (src/components/Splash.tsx). -->
+    <div id="root"><div style="position:fixed;inset:0;display:grid;place-items:center;background:#6c1a30"><div style="text-align:center"><img src="/logo-v2-256.webp" width="200" height="200" alt="" style="display:block;margin:0 auto;-webkit-mask-image:radial-gradient(circle,#000 58%,transparent 71%);mask-image:radial-gradient(circle,#000 58%,transparent 71%)" /><div style="margin-top:4px;font:600 22px/1.2 'Jost Variable',ui-sans-serif,system-ui,sans-serif;letter-spacing:.03em;color:#e8cf95">Mola Kahvesi</div></div></div></div>
     <!-- Yazdırma/PDF çıktısı buraya basılır; ekranda gizli, yazdırırken
          #root'un yerini alır. Bkz. src/components/print.tsx -->
     <div id="print-root"></div>

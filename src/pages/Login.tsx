@@ -23,7 +23,7 @@ export default function Login() {
     <div className="grid min-h-dvh place-items-center bg-stone-100 px-4">
       <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col items-center text-center">
-          <LogoBadge className="h-16 w-16" />
+          <LogoBadge className="h-24 w-24 shadow-md" />
           <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-stone-900">Mola Kahvesi</h1>
           <p className="text-sm text-stone-500">Stand yönetim paneli</p>
         </div>
