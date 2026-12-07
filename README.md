@@ -333,6 +333,9 @@ Taşıma adımları:
    okur (`vite.config.ts`). İkisi birden varsa `VITE_` olanlar geçerli.
    Entegrasyonun gizli değerleri (service role, JWT secret, Postgres)
    tarayıcı paketine bilerek alınmıyor.
+   Hiçbir değişken derlemeye ulaşmazsa `vite.config.ts`'deki varsayılan
+   (Mola'nın Supabase projesi) kullanılır — adres ve anon anahtar gizli
+   değildir, zaten tarayıcı paketine gömülür; veriyi RLS korur.
 5. Uygulamaya yeni kullanıcıyla gir → Tanımlar → **Yedeği yükle**.
 
 Akış yerel Postgres + PostgREST ile denendi: 1882 kayıt aktarıldı, tablolar

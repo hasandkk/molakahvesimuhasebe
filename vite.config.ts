@@ -34,18 +34,30 @@ function normalizeUrl(value: string) {
   return url.replace(/\/+(rest|auth)\/v1\/?$/i, '').replace(/\/+$/, '')
 }
 
+/**
+ * Varsayılan bağlantı: Mola Kahvesi'nin Supabase projesi.
+ * Bu iki değer GİZLİ DEĞİL — her durumda tarayıcıya gönderilen pakete
+ * gömülüyor; veriyi RLS (sadece giriş yapmış kullanıcı) koruyor.
+ * Vercel'deki ortam değişkenleri derlemeye ulaşmadığında uygulama
+ * açılmıyordu; artık değişken yoksa bunlar kullanılıyor, varsa değişken
+ * geçerli (başka bir projeye geçmek için Vercel'de VITE_ değerlerini gir).
+ */
+const DEFAULT_SUPABASE_URL = 'https://stzoqfieauumhqdyytmz.supabase.co'
+const DEFAULT_SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0em9xZmllYXV1bWhxZHl5dG16Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NzA2MzksImV4cCI6MjExMjI0NjYzOX0.R79bYoqRC5Vk7qeJR0pKgqGTRt9c-LBtL3d13WyWLUg'
+
 function supabaseEnv(mode: string) {
   const env = loadEnv(mode, process.cwd(), '')
   const pick = (...names: string[]) => names.map((n) => clean(env[n])).find((v) => v) ?? ''
   return {
-    url: normalizeUrl(pick('VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL')),
+    url: normalizeUrl(pick('VITE_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_URL')) || DEFAULT_SUPABASE_URL,
     anonKey: pick(
       'VITE_SUPABASE_ANON_KEY',
       'NEXT_PUBLIC_SUPABASE_ANON_KEY',
       'SUPABASE_ANON_KEY',
       'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
       'SUPABASE_PUBLISHABLE_KEY',
-    ),
+    ) || DEFAULT_SUPABASE_ANON_KEY,
   }
 }
 
