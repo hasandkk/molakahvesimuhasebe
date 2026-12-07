@@ -808,3 +808,12 @@ create policy profiles_update_own on public.profiles
   for update to authenticated
   using (id = (select auth.uid()))
   with check (id = (select auth.uid()));
+
+-- ---------------------------------------------------------------------
+-- Güvenlik denetimi (Supabase Advisors) uyarıları:
+--   set_updated_at: arama yolu sabitlenmeli.
+--   handle_new_user: sadece auth.users trigger'ı çağırmalı; API'den
+--   (/rest/v1/rpc/handle_new_user) çağrılamasın.
+-- ---------------------------------------------------------------------
+alter function public.set_updated_at() set search_path = public;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
