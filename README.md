@@ -328,6 +328,11 @@ Taşıma adımları:
 3. Authentication → Users'tan kullanıcıları (Hasan, Akın) yeniden oluştur.
 4. Vercel → Settings → Environment Variables: `VITE_SUPABASE_URL` ve
    `VITE_SUPABASE_ANON_KEY`'i yeni projeninkilerle değiştir, yeniden yayınla.
+   Ya da Vercel'in Supabase entegrasyonunu bağla: uygulama entegrasyonun
+   eklediği `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`'i de
+   okur (`vite.config.ts`). İkisi birden varsa `VITE_` olanlar geçerli.
+   Entegrasyonun gizli değerleri (service role, JWT secret, Postgres)
+   tarayıcı paketine bilerek alınmıyor.
 5. Uygulamaya yeni kullanıcıyla gir → Tanımlar → **Yedeği yükle**.
 
 Akış yerel Postgres + PostgREST ile denendi: 1882 kayıt aktarıldı, tablolar
