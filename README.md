@@ -304,6 +304,35 @@ Vercel veya Netlify’a bağlaman yeterli:
 - Ortam değişkenleri: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
 - SPA yönlendirmesi için `vercel.json` ve `public/_redirects` hazır
 
+### 5. Yedek ve başka bir Supabase projesine taşıma
+
+Tanımlar ekranının altındaki **Yedek** kartı:
+
+- **Bağlı veritabanı** satırı uygulamanın hangi Supabase projesine bağlı
+  olduğunu gösterir (`xxxx.supabase.co` — baştaki kısım proje kimliği).
+- **Yedek al** bütün tabloları tek bir `mola-yedek-TARİH.json` dosyasına
+  indirir (1000+ satırlık tablolar sayfa sayfa okunur).
+- **Yedeği yükle** dosyayı *şu an bağlı olan* veritabanına yazar. Kimlikler
+  korunur; aynı kayıt varsa üzerine yazılır, hiçbir şey silinmez — yarıda
+  kalırsa tekrar yüklemek güvenli.
+
+Eski sürümden gelen yedek de yüklenir: olmayan tablolar atlanır, “tam” ücret
+modu kademeliye çevrilir, yeni şemada olmayan sütunlar atlanıp raporlanır,
+`created_by` (eski projenin kullanıcıları) çıkarılır.
+
+Taşıma adımları:
+
+1. Eski bağlantıyla açık uygulamada **Yedek al** → dosyayı sakla.
+2. Yeni Supabase projesi aç; SQL Editor'da **yalnızca** `0001_init.sql`
+   çalıştır (seed/demo verisi yükleme — isim çakışması olur).
+3. Authentication → Users'tan kullanıcıları (Hasan, Akın) yeniden oluştur.
+4. Vercel → Settings → Environment Variables: `VITE_SUPABASE_URL` ve
+   `VITE_SUPABASE_ANON_KEY`'i yeni projeninkilerle değiştir, yeniden yayınla.
+5. Uygulamaya yeni kullanıcıyla gir → Tanımlar → **Yedeği yükle**.
+
+Akış yerel Postgres + PostgREST ile denendi: 1882 kayıt aktarıldı, tablolar
+satır satır aynı, maaş hesabı iki tarafta aynı sonucu verdi.
+
 ## Claude Code ile geliştirme
 
 Depoda Supabase MCP sunucusu proje düzeyinde tanımlı (`.mcp.json`) ve Supabase'in

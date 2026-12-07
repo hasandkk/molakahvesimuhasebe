@@ -1,10 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import { invalidateRefData } from '../lib/refData'
+import {
+  countRows,
+  databaseHost,
+  downloadBackup,
+  exportAll,
+  importAll,
+  parseBackup,
+  type Backup,
+  type TableResult,
+} from '../lib/backup'
 import { money, parseNumber } from '../lib/format'
 import { WAGE_MODE_LABELS, type Employee, type Product, type ProductVariant, type Stand, type WageMode } from '../lib/types'
 import {
@@ -51,6 +61,8 @@ export default function Settings() {
       {tab === 'standlar' && <StandsPanel />}
       {tab === 'calisanlar' && <EmployeesPanel />}
       {tab === 'urunler' && <ProductsPanel />}
+
+      <BackupCard />
 
       {/* Çıkış başlıkta yanlışlıkla basılıyordu; ayda bir gerekiyor, buraya alındı. */}
       <Card title="Hesap">
@@ -737,5 +749,155 @@ function ProductsPanel() {
         </Card>
       ))}
     </>
+  )
+}
+
+const TABLE_LABELS: Record<string, string> = {
+  stands: 'Standlar',
+  employees: 'Çalışanlar',
+  products: 'Ürünler',
+  product_variants: 'Gramajlar',
+  payroll_settings: 'Ücret kademeleri',
+  shift_assignments: 'Vardiyalar',
+  employee_bonuses: 'Primler',
+  employee_advances: 'Avanslar',
+  expenses: 'Harcamalar',
+  daily_revenues: 'Günlük ciro (eski)',
+  cash_movements: 'Kasa hareketleri (eski)',
+  cash_counts: 'Kasa sayımları (eski)',
+  stock_counts: 'Stok sayımları',
+  stock_count_items: 'Sayım satırları',
+  stock_sales: 'Günlük satışlar',
+  stock_sale_items: 'Satış satırları',
+  stock_transfers: 'Transferler',
+  stock_transfer_items: 'Transfer satırları',
+}
+
+/**
+ * Yedek al / yedeği yükle. Veriyi başka bir Supabase projesine taşımak ve
+ * düzenli yedek almak için. Ayrıntı: src/lib/backup.ts
+ */
+function BackupCard() {
+  const toast = useToast()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [results, setResults] = useState<{ title: string; list: TableResult[] } | null>(null)
+  const [pending, setPending] = useState<Backup | null>(null)
+
+  async function takeBackup() {
+    setError(null)
+    setResults(null)
+    setBusy('Okunuyor…')
+    try {
+      const { backup, results } = await exportAll((t) => setBusy(`Okunuyor: ${TABLE_LABELS[t] ?? t}`))
+      downloadBackup(backup)
+      setResults({ title: `Yedek indirildi — ${countRows(backup)} kayıt`, list: results })
+      toast('Yedek dosyası indirildi')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+    setBusy(null)
+  }
+
+  async function pickFile(file: File | undefined) {
+    if (!file) return
+    setError(null)
+    setResults(null)
+    try {
+      setPending(parseBackup(await file.text()))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  async function restore() {
+    if (!pending) return
+    setError(null)
+    setBusy('Yükleniyor…')
+    try {
+      const list = await importAll(pending, (t) => setBusy(`Yükleniyor: ${TABLE_LABELS[t] ?? t}`))
+      invalidateRefData()
+      setResults({ title: `Yedek yüklendi — ${countRows(pending)} kayıt`, list })
+      setPending(null)
+      toast('Yedek yüklendi')
+    } catch (e) {
+      setError(
+        `Yükleme yarıda kaldı: ${e instanceof Error ? e.message : String(e)}. ` +
+          'Sorunu giderip tekrar yükleyebilirsin; yüklenen kayıtlar kopyalanmaz, üzerine yazılır.',
+      )
+    }
+    setBusy(null)
+  }
+
+  return (
+    <Card title="Yedek">
+      <p className="text-xs text-stone-500">
+        Bağlı veritabanı: <span className="font-mono text-stone-700">{databaseHost()}</span>
+      </p>
+      <p className="mt-2 text-sm text-stone-600">
+        Bütün kayıtları (stand, çalışan, vardiya, maaş, stok, harcama) tek bir dosyaya indirir. Aynı dosya
+        başka bir veritabanına geri yüklenebilir.
+      </p>
+
+      {error && (
+        <div className="mt-3">
+          <ErrorBox message={error} />
+        </div>
+      )}
+
+      {pending ? (
+        <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">Bu yedek yüklensin mi?</p>
+          <p className="mt-1">
+            {new Date(pending.exported_at).toLocaleString('tr-TR')} tarihli, {countRows(pending)} kayıt
+            {pending.source ? ` (${pending.source})` : ''}. Şu an bağlı olan{' '}
+            <strong>{databaseHost()}</strong> veritabanına yazılacak. Aynı kayıtlar varsa üzerine yazılır,
+            hiçbir şey silinmez.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" onClick={() => void restore()} disabled={busy !== null}>
+              Evet, yükle
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setPending(null)} disabled={busy !== null}>
+              Vazgeç
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => void takeBackup()} disabled={busy !== null}>
+            Yedek al (indir)
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()} disabled={busy !== null}>
+            Yedeği yükle
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => void pickFile(e.target.files?.[0])}
+          />
+        </div>
+      )}
+
+      {busy && <p className="mt-3 text-sm text-stone-500">{busy}</p>}
+
+      {results && (
+        <div className="mt-3">
+          <p className="text-sm font-semibold text-stone-800">{results.title}</p>
+          <ul className="mt-1 divide-y divide-stone-100 text-xs">
+            {results.list.map((r) => (
+              <li key={r.table} className="flex justify-between gap-3 py-1">
+                <span className="text-stone-600">{TABLE_LABELS[r.table] ?? r.table}</span>
+                <span className="tabular-nums text-stone-800">{r.note ?? r.rows}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
   )
 }
