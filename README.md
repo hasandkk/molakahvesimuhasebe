@@ -165,24 +165,38 @@ tarih aralığı için de hesaplatabilirsin.
   değil. Yoksa her ödeme döneminde herkes yeniden “ilk gün” olurdu.
 - **Aynı gün iki vardiya çalışılsa da bir gün sayılır** — ücret günlük.
 
-### Harcama mantığı
+### Harcamalar ve ödemeler
 
-Harcamayı yapan **iki ortaktan biridir**: Hasan ya da Akın. İsimler
-veritabanında bir check kısıtıyla sabitlenmiş — yanlış isim kaydedilemez.
-Üçüncü bir ortak eklemek gerekirse `0001_init.sql` içindeki
-`expenses_spender_check` listesine adını yaz, betiği tekrar çalıştır ve
-`src/lib/types.ts` içindeki `EXPENSE_SPENDERS` dizisine ekle; veri kaybı olmaz.
+Harcama ekranı tek kişinin yönettiği tek liste (eskiden Hasan/Akın diye
+ikiye ayrılıyordu; o kayıtlar `payments`'a taşındı, harcayan kişi nota yazıldı).
 
-Ekran ay ay çalışır, varsayılan içinde bulunulan aydır. Üstte toplam ve kişi
-başı tutarlar durur.
+Üç tür kayıt:
 
-Girişte kategori/kalem seçimi **yoktur**; tutar, tarih ve serbest bir açıklama
-yazılır. Kişi başı toplamlarda da yüzde payı ya da "kim daha çok harcadı"
-karşılaştırması gösterilmez — iki ortak arasında yarış havası yaratıyordu.
-Sadece düz tutarlar ve kayıt sayısı görünür.
+- **Düzenli ödeme** (`recurring_payments`): her ayın belli günü (kira) ya da
+  her haftanın belli günü (haftalık maaş). Tutar boş bırakılabilir — her
+  seferinde değişen ödemeler için; öderken yazılır. Her dönem kendiliğinden
+  “bekliyor” olarak düşer; “Ödendi” deyince `payments`'a o dönem için kayıt
+  yazılır (`recurring_id + due_date` tekil). Tutar sonradan değişirse geçmiş
+  dönemler ödenen tutarla kalır. Eklendiği aydan önceki dönemler borç sayılmaz.
+- **İleri tarihli ödeme**: bir kerelik, `paid_date` boş; günü gelince hatırlatılır.
+- **Harcama**: yapılmış bir kerelik ödeme (benzin, malzeme, cihaz…).
 
-`expenses.category` kolonu tabloda duruyor ama artık okunmuyor da yazılmıyor
-da; önceki sürümde girilmiş kayıtlar silinmesin diye bırakıldı.
+Kategoriler: kira, maaş, fatura, vergi/SGK, malzeme, yakıt/ulaşım, ekipman, diğer.
+
+**Hatırlatma**
+- Özet ve Harcama ekranlarının üstünde geciken ve 7 gün içindeki ödemeler.
+- “📅 Takvime ekle” düzenli ödemeleri `.ics` olarak indirir; telefonun
+  takvimi her ödemeden bir gün önce ve o sabah 09:00'da bildirim verir
+  (sunucu gerekmeden gerçek bildirim). 31 gibi günler kısa aylarda son güne düşer.
+
+**Maaş bağlantısı**: Maaş ekranında (haftalık) “Ödendi olarak kaydet” o
+pazartesinin toplamını “Haftalık maaş” düzenli ödemesinin o dönemine yazar;
+Harcamalar'da ödendi görünür, hatırlatma kalkar.
+
+Kurulu düzenli ödemeler: Zümrütevler 20.000 (1'i), Ziyade 17.000 (11'i,
+12.000 + 5.000), İş yeri Yeniyer Sok. 25.000 (13'ü), Kelkit Vadisi 60.000
+(14'ü), Gökkuşağı 45.000 (20'si), Ev 33.000 (28'i), Haftalık maaş (pazartesi,
+değişken).
 
 ### Marka
 

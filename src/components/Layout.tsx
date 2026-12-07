@@ -74,7 +74,7 @@ const PRIMARY_NAV = [
 
 const MORE_NAV = [
   { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },
-  { to: '/harcama', label: 'Harcama', hint: 'Hasan / Akın harcamaları', Icon: IconExpenses, end: false },
+  { to: '/harcama', label: 'Harcama', hint: 'Kira, maaş, faturalar, tüm harcamalar', Icon: IconExpenses, end: false },
   { to: '/raporlar', label: 'Rapor', hint: 'Geçmiş, PDF çıktılar', Icon: IconReports, end: false },
 ]
 

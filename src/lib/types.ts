@@ -194,17 +194,48 @@ export type EmployeeBonus = {
 }
 
 
-/* ------------------------------------------------------------ Harcamalar */
+/* ------------------------------------------------ Harcamalar ve ödemeler */
+/* Eski Hasan/Akın "expenses" tablosu kullanılmıyor; kayıtlar payments'ta. */
 
-/** Harcamayı yapan ortak. Veritabanındaki check kısıtıyla aynı olmalı. */
-export const EXPENSE_SPENDERS = ['Hasan', 'Akın'] as const
-export type ExpenseSpender = (typeof EXPENSE_SPENDERS)[number]
+export type PaymentCategory = 'kira' | 'maas' | 'fatura' | 'vergi' | 'malzeme' | 'ulasim' | 'ekipman' | 'diger'
 
-export type Expense = {
+export const PAYMENT_CATEGORY_LABELS: Record<PaymentCategory, string> = {
+  kira: 'Kira',
+  maas: 'Maaş',
+  fatura: 'Fatura',
+  vergi: 'Vergi / SGK',
+  malzeme: 'Malzeme / ürün',
+  ulasim: 'Yakıt / ulaşım',
+  ekipman: 'Ekipman',
+  diger: 'Diğer',
+}
+
+export type RecurringPayment = {
   id: string
-  expense_date: string
-  spender: ExpenseSpender
+  name: string
+  category: PaymentCategory
+  /** Boşsa tutar her seferinde değişir (maaş gibi); öderken girilir. */
+  amount: number | null
+  frequency: 'aylik' | 'haftalik'
+  day_of_month: number | null
+  /** 1 = pazartesi … 7 = pazar */
+  weekday: number | null
+  stand_id: string | null
+  note: string | null
+  is_active: boolean
+  created_at: string
+}
+
+export type Payment = {
+  id: string
+  recurring_id: string | null
+  name: string
+  category: PaymentCategory
   amount: number
+  due_date: string
+  /** Boşsa henüz ödenmemiş (planlanan) tek seferlik ödeme. */
+  paid_date: string | null
+  stand_id: string | null
   note: string | null
   created_at: string
 }

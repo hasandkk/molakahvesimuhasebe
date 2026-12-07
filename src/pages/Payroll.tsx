@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../components/toast'
+import { PayrollPaidBar } from '../components/PayrollPaidBar'
 import { useQuery } from '../lib/useQuery'
 import { fetchActiveEmployees, fetchAllEmployees } from '../lib/refData'
 import { addDays, formatDayMonth, formatLong, formatShort, startOfWeek, today } from '../lib/date'
@@ -339,6 +340,10 @@ export default function Payroll() {
         />
         <Stat label="Ödenecek" value={money(grand.total)} tone="warn" />
       </div>
+
+      {mode === 'haftalik' && data && (
+        <PayrollPaidBar payDay={payDay} total={grand.total} period={donemMetni} />
+      )}
 
       {loading && !data && <Spinner />}
 

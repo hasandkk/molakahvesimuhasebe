@@ -23,6 +23,8 @@ export const BACKUP_TABLES = [
   'employee_bonuses',
   'employee_advances',
   'expenses',
+  'recurring_payments',
+  'payments',
   'daily_revenues',
   'cash_movements',
   'cash_counts',

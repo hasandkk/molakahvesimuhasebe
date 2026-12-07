@@ -358,7 +358,9 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------
--- expenses — işletme harcamaları
+-- expenses — ESKİ işletme harcamaları (Hasan/Akın). ARTIK KULLANILMIYOR:
+--   kayıtlar aşağıda payments'a taşınıyor; tablo eski yedekler yüklenebilsin
+--   diye duruyor.
 --   Harcamayı yapan iki ortaktan biridir. İsimler burada sabit; üçüncü
 --   bir ortak eklemek gerekirse aşağıdaki check listesine adını yaz ve
 --   betiği tekrar çalıştır (drop constraint + add constraint kendini
@@ -390,6 +392,94 @@ drop trigger if exists expenses_updated_at on public.expenses;
 create trigger expenses_updated_at
   before update on public.expenses
   for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------------
+-- recurring_payments — düzenli ödemeler (kira, haftalık maaş, fatura…)
+--   frequency 'aylik'    -> her ay day_of_month'ta (31 gibi ayda olmayan
+--                           gün o ayın son gününe düşer)
+--   frequency 'haftalik' -> her hafta weekday'de (1 = pazartesi … 7 = pazar)
+--   amount NULL olabilir: tutarı her seferinde değişen ödemeler (maaş).
+--   Ödeme yapıldığında payments'a bir satır yazılır; "ödendi mi" bilgisi
+--   oradan gelir. Bu tablo sadece takvimdir.
+-- ---------------------------------------------------------------------
+create table if not exists public.recurring_payments (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null,
+  category      text not null default 'diger'
+                  check (category in ('kira', 'maas', 'fatura', 'vergi', 'malzeme', 'ulasim', 'ekipman', 'diger')),
+  amount        numeric(12,2) check (amount is null or amount > 0),
+  frequency     text not null default 'aylik' check (frequency in ('aylik', 'haftalik')),
+  day_of_month  int check (day_of_month between 1 and 31),
+  weekday       int check (weekday between 1 and 7),
+  stand_id      uuid references public.stands(id) on delete set null,
+  note          text,
+  is_active     boolean not null default true,
+  created_by    uuid references auth.users(id) default auth.uid(),
+  created_at    timestamptz not null default now(),
+  constraint recurring_payments_schedule_check check (
+    (frequency = 'aylik' and day_of_month is not null) or
+    (frequency = 'haftalik' and weekday is not null)
+  )
+);
+create index if not exists recurring_payments_stand_idx on public.recurring_payments (stand_id);
+
+-- Kategori listesi değişirse tablo zaten varken de güncellensin
+alter table public.recurring_payments drop constraint if exists recurring_payments_category_check;
+alter table public.recurring_payments add constraint recurring_payments_category_check
+  check (category in ('kira', 'maas', 'fatura', 'vergi', 'malzeme', 'ulasim', 'ekipman', 'diger'));
+
+-- ---------------------------------------------------------------------
+-- payments — ödeme kayıtları
+--   recurring_id doluysa düzenli bir ödemenin o dönemi (due_date) ödendi
+--   demektir; aynı dönem iki kez ödendi sayılmasın diye tekil.
+--   recurring_id boşsa tek seferlik ödemedir. paid_date boş bırakılırsa
+--   "planlanan" (henüz ödenmemiş) tek seferlik ödemedir ve hatırlatılır.
+--   Düzenli ödeme silinirse geçmiş kayıtlar kalır (set null).
+-- ---------------------------------------------------------------------
+create table if not exists public.payments (
+  id            uuid primary key default gen_random_uuid(),
+  recurring_id  uuid references public.recurring_payments(id) on delete set null,
+  name          text not null,
+  category      text not null default 'diger'
+                  check (category in ('kira', 'maas', 'fatura', 'vergi', 'malzeme', 'ulasim', 'ekipman', 'diger')),
+  amount        numeric(12,2) not null check (amount > 0),
+  due_date      date not null,
+  paid_date     date,
+  stand_id      uuid references public.stands(id) on delete set null,
+  note          text,
+  created_by    uuid references auth.users(id) default auth.uid(),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  unique (recurring_id, due_date)
+);
+create index if not exists payments_due_idx on public.payments (due_date);
+create index if not exists payments_paid_idx on public.payments (paid_date);
+create index if not exists payments_stand_idx on public.payments (stand_id);
+
+alter table public.payments drop constraint if exists payments_category_check;
+alter table public.payments add constraint payments_category_check
+  check (category in ('kira', 'maas', 'fatura', 'vergi', 'malzeme', 'ulasim', 'ekipman', 'diger'));
+
+drop trigger if exists payments_updated_at on public.payments;
+create trigger payments_updated_at
+  before update on public.payments
+  for each row execute function public.set_updated_at();
+
+-- Eski "expenses" (Hasan/Akın harcamaları) kayıtları payments'a taşınır:
+-- harcama ekranı artık tek kişinin yönettiği tek liste. Aynı id ile
+-- kopyalanır, sonra expenses'tan silinir — betik tekrar çalışınca kopya
+-- oluşmaz, silinen bir harcama geri gelmez. Eski yedekten expenses
+-- yüklenirse betik bir kez daha çalıştırılınca onlar da taşınır.
+insert into public.payments (id, name, category, amount, due_date, paid_date, note, created_by, created_at)
+select e.id,
+       coalesce(nullif(trim(e.note), ''), 'Harcama'),
+       'diger',
+       e.amount, e.expense_date, e.expense_date,
+       'Harcayan: ' || e.spender,
+       e.created_by, e.created_at
+from public.expenses e
+on conflict (id) do nothing;
+delete from public.expenses e where exists (select 1 from public.payments p where p.id = e.id);
 
 -- =====================================================================
 -- KASA TABLOLARI — ARTIK KULLANILMIYOR
@@ -783,7 +873,7 @@ declare
     'stock_counts', 'stock_count_items', 'stock_transfers', 'stock_transfer_items',
     'payroll_settings', 'employee_bonuses', 'employee_advances',
     'stock_sales', 'stock_sale_items',
-    'expenses'
+    'expenses', 'recurring_payments', 'payments'
   ];
 begin
   foreach t in array tables loop

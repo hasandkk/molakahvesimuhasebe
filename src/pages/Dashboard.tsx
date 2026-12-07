@@ -7,6 +7,7 @@ import { formatLong, today, tomorrow, weekDays } from '../lib/date'
 import { buildShiftMessage, groupByStand, groupLabel } from '../lib/shiftMessage'
 import type { Employee, ShiftAssignment, Stand } from '../lib/types'
 import { useToast } from '../components/toast'
+import { PaymentReminders } from '../components/PaymentReminders'
 import { StandName, Button, Card, Empty, ErrorBox, Spinner, Stat } from '../components/ui'
 
 type Data = {
@@ -86,6 +87,8 @@ export default function Dashboard() {
 
       {error && <ErrorBox message={error} />}
       {loading && !data && <Spinner />}
+
+      <PaymentReminders />
 
       {data && (
         <>
