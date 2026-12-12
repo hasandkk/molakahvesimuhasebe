@@ -194,7 +194,7 @@ export default function Employees() {
 
           <p className="text-xs text-stone-500">
             Çalışan, sabitlemediğin sürece son 30 günde en çok vardiya yaptığı standın kartında
-            görünür. 📌 işaretliler elle sabitlenmiş.
+            görünür. “sabit” yazanlar elle sabitlenmiş.
           </p>
         </>
       )}
@@ -230,8 +230,8 @@ function EmployeeTile({
           <span className="flex items-center gap-1.5">
             <span className="truncate text-sm font-medium text-stone-900">{e.full_name}</span>
             {pinned && (
-              <span aria-label="sabitlendi" title="Elle sabitlendi">
-                📌
+              <span className="rounded bg-gold-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700" title="Elle sabitlendi">
+                sabit
               </span>
             )}
           </span>
@@ -249,7 +249,7 @@ function EmployeeTile({
               href={`tel:${e.phone.replace(/\s/g, '')}`}
               className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1.5 text-xs font-medium text-stone-700 active:bg-stone-200"
             >
-              📞 {e.phone}
+              {e.phone}
             </a>
           )}
 

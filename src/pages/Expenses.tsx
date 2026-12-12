@@ -114,7 +114,7 @@ export default function Expenses() {
   }, [paid])
 
   const summaryText = useMemo(() => {
-    const lines = [`💸 ${formatMonth(month)} harcama ve ödemeleri`, '']
+    const lines = [`${formatMonth(month)} harcama ve ödemeleri`, '']
     for (const [cat, v] of byCategory) lines.push(`${PAYMENT_CATEGORY_LABELS[cat]} — ${money(v.sum)} (${v.count})`)
     lines.push('', `Ödenen toplam: ${money(paidTotal)}`)
     if (unpaid.length) lines.push(`Bekleyen: ${money(unpaidTotal)}${unpaidVariable ? ` + ${unpaidVariable} değişken` : ''}`)
@@ -154,7 +154,7 @@ export default function Expenses() {
       {/* Hatırlatmalar: geciken + önümüzdeki 7 gün, hangi ay seçili olursa olsun */}
       {data && data.reminders.length > 0 && (
         <Card
-          title={overdueCount > 0 ? `⚠️ ${overdueCount} geciken ödeme` : 'Yaklaşan ödemeler'}
+          title={overdueCount > 0 ? `${overdueCount} geciken ödeme` : 'Yaklaşan ödemeler'}
           className={overdueCount > 0 ? 'border-red-200' : ''}
         >
           <ul className="divide-y divide-stone-100">
@@ -783,7 +783,7 @@ function RecurringCard({
       action={
         active.length > 0 ? (
           <Button size="sm" variant="secondary" onClick={downloadIcs}>
-            📅 Takvime ekle
+            Takvime ekle
           </Button>
         ) : undefined
       }

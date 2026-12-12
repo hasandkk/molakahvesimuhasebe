@@ -190,7 +190,7 @@ export default function Revenue() {
                   {staff.map((s, i) => (
                     <li key={s.staffId} className="py-2.5">
                       <div className="flex items-center gap-3">
-                        <span className="w-6 shrink-0 text-center text-lg">{['🥇', '🥈', '🥉'][i] ?? <span className="text-sm text-stone-400">{i + 1}</span>}</span>
+                        <span className={`w-6 shrink-0 text-center text-sm font-semibold ${i < 3 ? 'text-gold-600' : 'text-stone-400'}`}>{i + 1}</span>
                         <Avatar name={titleCase(s.name)} size="sm" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold text-stone-900">{titleCase(s.name)}</span>
@@ -228,8 +228,7 @@ export default function Revenue() {
                           {leaders.map(([name, n], i) => (
                             <span key={name}>
                               {i > 0 && ' · '}
-                              {i === 0 && leaders.length > 1 ? '🏆 ' : ''}
-                              {name} {qty(n)}
+                                                            {name} {qty(n)}
                             </span>
                           ))}
                         </p>

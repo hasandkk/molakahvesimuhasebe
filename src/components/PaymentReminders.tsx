@@ -27,7 +27,7 @@ export function PaymentReminders() {
 
   return (
     <Card
-      title={overdue.length ? `⚠️ ${overdue.length} geciken ödeme` : 'Yaklaşan ödemeler'}
+      title={overdue.length ? `${overdue.length} geciken ödeme` : 'Yaklaşan ödemeler'}
       className={overdue.length ? 'border-red-200' : ''}
       action={
         <Link to="/harcama" className="text-xs font-medium text-brand-700 hover:underline">

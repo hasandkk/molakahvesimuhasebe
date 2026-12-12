@@ -238,7 +238,7 @@ export function buildIcs(recurring: RecurringPayment[], money: (n: number) => st
           (r.day_of_month ?? 1) > 28
           ? `RRULE:FREQ=MONTHLY;BYMONTHDAY=${Array.from({ length: (r.day_of_month ?? 29) - 27 }, (_, i) => 28 + i).join(',')};BYSETPOS=-1`
           : `RRULE:FREQ=MONTHLY;BYMONTHDAY=${r.day_of_month}`
-    const title = `💳 ${r.name}${r.amount ? ` — ${money(Number(r.amount))}` : ''}`
+    const title = `${r.name}${r.amount ? ` — ${money(Number(r.amount))}` : ''}`
     lines.push(
       'BEGIN:VEVENT',
       `UID:mola-odeme-${r.id}@molakahvesi`,

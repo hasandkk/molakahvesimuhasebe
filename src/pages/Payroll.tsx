@@ -234,8 +234,8 @@ export default function Payroll() {
   const odemeMetni = useMemo(() => {
     const lines = [
       mode === 'haftalik'
-        ? `💰 ${formatLong(payDay)} ödemesi — ${donemMetni} dönemi`
-        : `💰 ${donemMetni} dönemi ödemesi`,
+        ? `${formatLong(payDay)} ödemesi — ${donemMetni} dönemi`
+        : `${donemMetni} dönemi ödemesi`,
       '',
     ]
     for (const r of payableRows) {

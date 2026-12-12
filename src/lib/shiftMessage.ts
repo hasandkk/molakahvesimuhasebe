@@ -64,9 +64,9 @@ export function buildShiftMessage(
   groupsByStand: Map<string, ShiftGroup[]>,
   nameOf: (a: ShiftAssignment) => string,
 ): string {
-  const lines = [`📅 ${formatLong(date)} — Vardiya Planı`, '']
+  const lines = [`${formatLong(date)} — Vardiya Planı`, '']
   for (const stand of stands) {
-    lines.push(`☕ ${stand.name}`)
+    lines.push(stand.name)
     const groups = groupsByStand.get(stand.id) ?? []
     if (groups.length === 0) lines.push('(kimse atanmadı)')
     else for (const g of groups) lines.push(`${groupLabel(g)} · ${g.items.map(nameOf).join(', ')}`)

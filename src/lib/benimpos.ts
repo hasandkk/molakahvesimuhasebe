@@ -135,19 +135,19 @@ const tl = (n: number) =>
  * WhatsApp'a yapıştırılacak ciro sıralaması. Asistan da aynı biçimi kullanır
  * (supabase/functions/asistan — systemPrompt).
  *
- * 📊 Ciro sıralaması — 12 Aralık Cumartesi, 14:43'e kadar
+ * Ciro sıralaması — 12 Aralık Cumartesi, 14:43'e kadar
  * Toplam: 32.950 ₺ · 29 satış
  *
- * 🥇 Duygu — 11.050 ₺ (10 satış)
- * 🥈 Gürkan — 8.200 ₺ (7 satış)
- * 🥉 Alyona — 7.500 ₺ (6 satış)
+ * 1. Duygu — 11.050 ₺ (10 satış)
+ * 2. Gürkan — 8.200 ₺ (7 satış)
+ * 3. Alyona — 7.500 ₺ (6 satış)
  * 4. Jemal — 6.200 ₺ (6 satış)
  */
 export function rankingText(sales: PosSale[], period: string) {
   const sum = totals(sales)
-  const lines = [`📊 Ciro sıralaması — ${period}`, `Toplam: ${tl(sum.revenue)} · ${sum.count} satış`, '']
+  const lines = [`Ciro sıralaması — ${period}`, `Toplam: ${tl(sum.revenue)} · ${sum.count} satış`, '']
   byStaff(sales).forEach((s, i) => {
-    const mark = ['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`
+    const mark = `${i + 1}.`
     lines.push(`${mark} ${titleCase(s.name)} — ${tl(s.revenue)} (${s.sales} satış)`)
   })
   if (lines.length === 3) lines.push('Bu aralıkta satış yok.')

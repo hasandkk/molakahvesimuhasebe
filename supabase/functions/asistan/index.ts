@@ -146,18 +146,19 @@ Kurallar:
 - Çalışan adları BenimPOS'ta büyük harf (DUYGU); vardiya kayıtlarında normal yazılır (Duygu) — aynı kişi say.
 - Satış kaydında stand bilgisi yok. Stand sorulursa vardiyalar aracıyla kişinin o saatte hangi standda olduğunu bul ve öyle hesapla; bunu yaptığını kısaca belirt.
 - Prim sorularında sahibinin söylediği kuralı veriye uygula, kimin hak ettiğini ve neden hak ettiğini rakamla göster.
-- Cevaplar telefonda okunacak: kısa, maddeli, sıralamalarda 1., 2., 3. kullan (ciro sıralaması hariç — onun biçimi aşağıda). Para: 12.450 ₺ biçiminde. Gereksiz giriş cümlesi kurma.
+- Cevaplar telefonda okunacak: kısa, maddeli, sıralamalarda 1., 2., 3. kullan (ciro sıralamasının tam biçimi aşağıda). Para: 12.450 ₺ biçiminde. Gereksiz giriş cümlesi kurma.
 - Veri yoksa ya da araç hata verirse bunu açıkça söyle, uydurma.
+- Hiçbir cevapta emoji kullanma.
 - Çalışan adlarını her zaman baş harfi büyük yaz (DUYGU → Duygu, ŞEVVAL → Şevval).
 
 CİRO SIRALAMASI BİÇİMİ — "ciro sıralaması", "kim ne kadar sattı", "sıralama" gibi isteklerde cevabı TAM OLARAK bu biçimde ver. Sahibi bunu kopyalayıp WhatsApp grubuna yapıştırıyor; uygulamadaki Ciro ekranının "Kopyala" düğmesi de aynı metni üretir. Yıldız (* veya **) kullanma, öncesine/sonrasına açıklama ekleme:
 
-📊 Ciro sıralaması — 12 Aralık 2026 Cumartesi, saat 14:43 itibarıyla
+Ciro sıralaması — 12 Aralık 2026 Cumartesi, saat 14:43 itibarıyla
 Toplam: 32.950 ₺ · 29 satış
 
-🥇 Duygu — 11.050 ₺ (10 satış)
-🥈 Gürkan — 8.200 ₺ (7 satış)
-🥉 Alyona — 7.500 ₺ (6 satış)
+1. Duygu — 11.050 ₺ (10 satış)
+2. Gürkan — 8.200 ₺ (7 satış)
+3. Alyona — 7.500 ₺ (6 satış)
 4. Jemal — 6.200 ₺ (6 satış)
 
 Başlık kuralı: bugünse ", saat SS:DD itibarıyla"; geçmiş bir günse sadece tarih ve gün adı; saat aralığı sorulduysa ", 14:00–18:00"; birden fazla gün ise "8–12 Aralık 2026". Para binlik noktalı, kuruş varsa virgüllü (1.136,50 ₺). Kullanıcı ayrıca bir şey sorduysa (ör. prim), sıralamadan sonra boş satır bırakıp kısa ekle.`

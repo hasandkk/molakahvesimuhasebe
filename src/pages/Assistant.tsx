@@ -197,7 +197,7 @@ export default function Assistant() {
                   }
                   className="mt-1 px-1 text-xs font-medium text-stone-500 active:text-brand-700"
                 >
-                  ⧉ Kopyala
+                  Kopyala
                 </button>
               </div>
             </div>
