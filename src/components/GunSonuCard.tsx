@@ -3,7 +3,7 @@ import { addDays, nowIstanbul, today } from '../lib/date'
 import { money } from '../lib/format'
 import { PosError } from '../lib/benimpos'
 import { gunSonuMetni, loadGunSonu, type GunSonu } from '../lib/gunSonu'
-import { primleriMaasaEkle } from '../lib/kademePrim'
+import { loadDonemPrimleri, primleriMaasaEkle } from '../lib/kademePrim'
 import { useToast } from './toast'
 import { useOnRefresh } from '../lib/refresh'
 import { Button, Card, ErrorBox, Spinner, StandName, Tabs } from './ui'
@@ -49,7 +49,8 @@ export function GunSonuCard() {
     if (!data) return
     setAdding(true)
     try {
-      const n = await primleriMaasaEkle(data.kademe, date, date)
+      // Gece yarısını geçen satışlar ve ödemesiz çalışanlar için dönem hesabıyla
+      const n = await primleriMaasaEkle(await loadDonemPrimleri(date, date, today()), date, date)
       toast(n ? `${n} kademe primi Maaş'a eklendi` : 'Bu günün primleri zaten eklenmiş')
       await load()
     } catch (e) {

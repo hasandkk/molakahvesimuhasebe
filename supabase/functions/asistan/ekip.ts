@@ -117,7 +117,10 @@ function distance(v: EkipVardiya, date: string, t: number) {
 const key = (names: string[]) => names.map(norm).sort().join('|')
 
 /** Bir satış kime yazılır: satış anında o standda vardiyada olan herkes (ekip) ve stand */
-export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string[]; stand: string | null; vardiyaGunu: string } {
+export function satisEkibi(
+  s: EkipSatis,
+  shifts: EkipVardiya[],
+): { names: string[]; stand: string | null; vardiyaGunu: string; vardiyaBas: string | null } {
   const t = mins(s.time)
   // Yalnız o günün ve (gece yarısını geçen vardiyalar için) bir önceki günün vardiyaları
   const idx = byDay(shifts)
@@ -132,7 +135,7 @@ export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string
       .filter((v) => v.date === s.date)
       .sort((a, b) => distance(a, s.date, t) - distance(b, s.date, t))[0]
   const mine = exact ?? own.find((v) => covers(v, s.date, t, PAY)) ?? nearest()
-  if (!mine) return { names: [titleCase(s.staffName)], stand: null, vardiyaGunu: s.date }
+  if (!mine) return { names: [titleCase(s.staffName)], stand: null, vardiyaGunu: s.date, vardiyaBas: null }
   const ok = (v: EkipVardiya) => v.stand === mine.stand
   // Vardiya saatindeyse o an standda olan herkes; vardiyası dışında girdiyse
   // (erken açma, geç kapatma) kendi vardiyasındaki arkadaşları
@@ -141,7 +144,7 @@ export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string
     : near.filter((v) => ok(v) && v.date === mine.date && v.start === mine.start && v.end === mine.end)
   const names = [...new Set([mine.name, ...team.map((v) => v.name)].map(titleCase))]
   // vardiyaGunu: gece yarısını geçen vardiyada satış ertesi güne düşse de vardiyanın başladığı gün
-  return { names: names.sort((a, b) => a.localeCompare(b, 'tr')), stand: mine.stand, vardiyaGunu: mine.date }
+  return { names: names.sort((a, b) => a.localeCompare(b, 'tr')), stand: mine.stand, vardiyaGunu: mine.date, vardiyaBas: mine.start }
 }
 
 export function ekipSiralamasi(sales: EkipSatis[], vardiyalar: EkipVardiya[], pencere: EkipPencere, simdi?: { date: string; time: string }) {

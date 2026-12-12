@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { addDays, formatDayMonth, formatWeekday, today } from '../lib/date'
+import { formatDayMonth, formatWeekday, today } from '../lib/date'
 import { money } from '../lib/format'
 import { useQuery } from '../lib/useQuery'
 import { eklenmisPrimler, loadDonemPrimleri, primDurumu, primFarkiniDuzelt, primleriMaasaEkle, type PrimSatir } from '../lib/kademePrim'
@@ -16,12 +16,18 @@ export function KademePrimCard({
   to,
   onAdded,
   onBekleyen,
+  odendi = false,
+  sonrakiDonem,
 }: {
   from: string
   to: string
   onAdded: () => void
-  /** Çalışan kimliği → henüz Maaş'a eklenmemiş kademe primi */
-  onBekleyen?: (m: Map<string, number>) => void
+  /** Çalışan kimliği → henüz Maaş'a eklenmemiş kademe primi; ve düzeltilmemiş fark sayısı */
+  onBekleyen?: (m: Map<string, number>, farkSayisi: number) => void
+  /** Bu dönemin maaşı ödendi mi (düzeltme bir sonraki döneme yazılır) */
+  odendi?: boolean
+  /** Ödenmiş dönemde düzeltmenin yazılacağı gün (bir sonraki dönemin ilk günü) */
+  sonrakiDonem: string
 }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -30,15 +36,14 @@ export function KademePrimCard({
   const gun = (Date.parse(to) - Date.parse(from)) / 86_400_000
   const { data, loading, error, reload } = useQuery(async () => {
     if (gun > 61) return null
-    const [rows, eklenmis] = await Promise.all([loadDonemPrimleri(from, to, today()), eklenmisPrimler(from, to)])
-    const son = to < today() ? to : addDays(today(), -1)
-    return { rows, ...primDurumu(rows, eklenmis, from, son) }
+    const [donem, eklenmis] = await Promise.all([loadDonemPrimleri(from, to, today()), eklenmisPrimler(from, to)])
+    return { donem, rows: donem.rows, ...primDurumu(donem, eklenmis, from) }
   }, [from, to])
 
   useEffect(() => {
     const m = new Map<string, number>()
     for (const e of data?.eklenecek ?? []) m.set(e.employee_id, (m.get(e.employee_id) ?? 0) + e.amount)
-    onBekleyen?.(m)
+    onBekleyen?.(m, data?.farklar.length ?? 0)
   }, [data])
 
   const ozet = useMemo(() => {
@@ -53,7 +58,9 @@ export function KademePrimCard({
       const prim = r.sonuc!.primKisi
       if (prim <= 0) continue
       r.names.forEach((n, i) => {
-        if (!r.ids[i]) eslesmeyen.add(n)
+        const id = r.ids[i]
+        if (id && data!.donem.odemesiz.has(id)) return
+        if (!id) eslesmeyen.add(n)
         const row = kisi.get(n) ?? { name: n, toplam: 0, gunler: 0 }
         row.toplam += prim
         row.gunler += 1
@@ -74,8 +81,8 @@ export function KademePrimCard({
     setBusy(true)
     setErr(null)
     try {
-      await primFarkiniDuzelt(data.farklar)
-      toast(`${data.farklar.length} prim düzeltildi`)
+      await primFarkiniDuzelt(data.farklar, odendi, sonrakiDonem)
+      toast(odendi ? `${data.farklar.length} düzeltme sonraki haftanın maaşına yazıldı` : `${data.farklar.length} prim düzeltildi`)
       await reload()
       onAdded()
     } catch (e) {
@@ -90,7 +97,7 @@ export function KademePrimCard({
     setBusy(true)
     setErr(null)
     try {
-      const n = await primleriMaasaEkle(data.rows, from, to)
+      const n = await primleriMaasaEkle(data.donem, from, to)
       toast(n ? `${n} kademe primi Maaş'a eklendi` : 'Eklenecek yeni prim yok')
       await reload()
       onAdded()
@@ -109,6 +116,9 @@ export function KademePrimCard({
       </p>
       {gun > 61 && <ErrorBox message="Kademe primi en fazla 61 günlük dönem için hesaplanabilir." />}
       {(error || err) && <ErrorBox message={(err ?? error)!} />}
+      {data?.donem.kesik && (
+        <ErrorBox message="BenimPOS'tan çok sayıda satış geldi, veri eksik olabilir; prim düşürme önerilmiyor. Dönemi kısaltıp tekrar bak." />
+      )}
       {loading && !data && (
         <div className="space-y-2">
           <Skeleton className="h-4 w-2/3" />
@@ -144,10 +154,13 @@ export function KademePrimCard({
           {data.farklar.length > 0 && (
             <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
               <p className="font-semibold">Eklenmiş {data.farklar.length} primin tutarı değişti</p>
-              <p className="mt-0.5 text-xs">Sonradan iptal edilen ya da eklenen satış, değişen vardiya yüzünden.</p>
+              <p className="mt-0.5 text-xs">
+                Sonradan iptal edilen ya da eklenen satış, değişen vardiya yüzünden. Eski kayıt değişmez; fark
+                {odendi ? ' bu hafta ödendiği için bir sonraki haftanın maaşına' : ' bu haftaya'} düzeltme olarak yazılır.
+              </p>
               <ul className="mt-1.5 space-y-0.5 text-xs">
                 {data.farklar.map((f) => (
-                  <li key={f.id}>
+                  <li key={f.key}>
                     {formatDayMonth(f.date)} · {f.ad}: {money(f.eski)} → {f.yeni > 0 ? money(f.yeni) : 'silinecek'}
                   </li>
                 ))}

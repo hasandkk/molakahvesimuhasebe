@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { deleteWithUndo } from '../lib/undo'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
@@ -67,6 +67,8 @@ async function load(from: string, to: string): Promise<Data> {
   }
 }
 
+const GUN_ADLARI = ['pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi', 'pazar']
+
 type DayLine = {
   date: string
   dayIndex: number | null
@@ -79,14 +81,30 @@ type DayLine = {
 export default function Payroll() {
   const [mode, setMode] = useState<'haftalik' | 'aralik'>('haftalik')
 
-  // Ödeme günü pazartesi; kapsanan dönem bir önceki pazartesi–pazar.
-  // Varsayılan bugünden sonraki ilk pazartesi (bugün pazartesiyse bugün) —
-  // hafta ortasında bakınca "bu hafta ne birikti" görünsün diye.
-  const nextPayDay = () => {
-    const monday = startOfWeek(today())
-    return monday === today() ? monday : addDays(monday, 7)
+  // Ödeme günü Harcamalar'daki düzenli "haftalık maaş" ödemesinin gününden
+  // okunur (yoksa pazartesi); kapsanan dönem ödeme gününden önceki 7 gün.
+  // Varsayılan bugünden sonraki ilk ödeme günü (bugünse bugün) — hafta
+  // ortasında bakınca "bu hafta ne birikti" görünsün diye.
+  const { data: maasGunu } = useQuery(async () => {
+    const { data } = await supabase
+      .from('recurring_payments')
+      .select('weekday')
+      .eq('category', 'maas')
+      .eq('frequency', 'haftalik')
+      .eq('is_active', true)
+      .limit(1)
+    return Number(data?.[0]?.weekday ?? 1)
+  }, [])
+  const wd = maasGunu ?? 1
+  const nextPayDay = (gun = wd) => {
+    const d = addDays(startOfWeek(today()), gun - 1)
+    return d >= today() ? d : addDays(d, 7)
   }
-  const [payDay, setPayDay] = useState(nextPayDay)
+  const [payDay, setPayDay] = useState(() => nextPayDay(1))
+  const [elle, setElle] = useState(false)
+  useEffect(() => {
+    if (maasGunu && !elle) setPayDay(nextPayDay(maasGunu))
+  }, [maasGunu])
   const [customFrom, setCustomFrom] = useState(addDays(today(), -30))
   const [customTo, setCustomTo] = useState(today())
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -104,6 +122,10 @@ export default function Payroll() {
     () => load(period.from, period.to),
     [period.from, period.to],
   )
+  // Hafta değişince açık satır kapansın: prim/avans eski haftanın tarihine yazılmasın
+  useEffect(() => setExpanded(null), [period.from, period.to])
+  const [odendi, setOdendi] = useState(false)
+  const [farkSayisi, setFarkSayisi] = useState(0)
 
   const s = data?.settings ?? null
 
@@ -237,7 +259,10 @@ export default function Payroll() {
   )
 
   /** Ödeme listesine sadece o dönemde kaydı olanlar girer. */
-  const payableRows = useMemo(() => rows.filter((r) => r.days.length > 0), [rows])
+  const payableRows = useMemo(
+    () => rows.filter((r) => r.days.length > 0 && !(r.wageMode === 'odemesiz' && r.odenecek === 0 && r.devir === 0)),
+    [rows],
+  )
 
   const donemMetni = `${formatDayMonth(period.from)} – ${formatDayMonth(period.to)}`
 
@@ -296,7 +321,10 @@ export default function Payroll() {
             <Button
               variant="secondary"
               size="icon"
-              onClick={() => setPayDay(addDays(payDay, -7))}
+              onClick={() => {
+                setElle(true)
+                setPayDay(addDays(payDay, -7))
+              }}
               aria-label="Önceki hafta"
             >
               ‹
@@ -308,7 +336,10 @@ export default function Payroll() {
             <Button
               variant="secondary"
               size="icon"
-              onClick={() => setPayDay(addDays(payDay, 7))}
+              onClick={() => {
+                setElle(true)
+                setPayDay(addDays(payDay, 7))
+              }}
               aria-label="Sonraki hafta"
             >
               ›
@@ -352,17 +383,39 @@ export default function Payroll() {
         <Stat label="Ödenecek" value={money(grand.total)} tone="warn" />
       </div>
 
-      {mode === 'haftalik' && data && (
-        <PayrollPaidBar payDay={payDay} total={grand.total} period={donemMetni} />
-      )}
-
-      <KademePrimCard from={period.from} to={period.to} onAdded={() => void reload()} onBekleyen={setBekleyen} />
+      <KademePrimCard
+        from={period.from}
+        to={period.to}
+        onAdded={() => void reload()}
+        onBekleyen={(m, f) => {
+          setBekleyen(m)
+          setFarkSayisi(f)
+        }}
+        odendi={mode === 'haftalik' && odendi}
+        sonrakiDonem={mode === 'haftalik' ? payDay : addDays(period.to, 1)}
+      />
 
       {bekleyenToplam > 0 && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
           Henüz Maaş'a eklenmemiş <strong>{money(bekleyenToplam)}</strong> kademe primi var; yukarıdaki toplamlara dahil
           değil. Ödemeden önce "Maaş'a ekle" de.
         </div>
+      )}
+
+      {mode === 'haftalik' && data && (
+        <PayrollPaidBar
+          payDay={payDay}
+          total={grand.total}
+          period={donemMetni}
+          onDurum={setOdendi}
+          blok={
+            bekleyenToplam > 0
+              ? `Önce ${money(bekleyenToplam)} kademe primini Maaş'a ekle.`
+              : farkSayisi > 0
+                ? 'Önce kademe primlerindeki farkı düzelt.'
+                : null
+          }
+        />
       )}
 
       {loading && !data && <Spinner />}
@@ -442,6 +495,7 @@ export default function Payroll() {
                         onChanged={reload}
                       />
                       <EmployeeEntry
+                        key={`${r.id}-${period.from}`}
                         employeeId={r.id}
                         from={period.from}
                         to={period.to}
@@ -489,7 +543,8 @@ export default function Payroll() {
       <SettingsCard settings={s} onSaved={reload} />
 
       <p className="text-xs text-stone-500">
-        Haftalık ödemede pazartesi günü <strong>bir önceki pazartesi–pazar</strong> dönemi ödenir.
+        Haftalık ödemede {GUN_ADLARI[wd - 1]} günü <strong>ondan önceki 7 gün</strong> ödenir (ödeme günü
+        Harcamalar'daki haftalık maaş ayarından gelir).
         Aynı gün iki vardiya çalışılsa da bir gün sayılır. Kademe sayacı kişinin işe başladığı ilk
         günden işler, seçtiğin dönemden değil. <strong>Avans</strong>, verildiği tarihin düştüğü
         ödeme döneminde hakedişten düşülür.
