@@ -16,6 +16,7 @@ import {
   IconStock,
   IconSun,
   IconTeam,
+  IconTrend,
 } from './icons'
 
 /**
@@ -32,6 +33,7 @@ function usePrefetchPages() {
       void import('../pages/Payroll')
       void import('../pages/Reports')
       void import('../pages/Settings')
+      void import('../pages/Revenue')
     }
     const idle = window.requestIdleCallback
     if (idle) {
@@ -73,6 +75,7 @@ const PRIMARY_NAV = [
 ]
 
 const MORE_NAV = [
+  { to: '/ciro', label: 'Ciro', hint: 'BenimPOS canlı satışlar, sıralama', Icon: IconTrend, end: false },
   { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },
   { to: '/harcama', label: 'Harcama', hint: 'Kira, maaş, faturalar, tüm harcamalar', Icon: IconExpenses, end: false },
   { to: '/raporlar', label: 'Rapor', hint: 'Geçmiş, PDF çıktılar', Icon: IconReports, end: false },

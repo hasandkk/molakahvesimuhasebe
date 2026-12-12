@@ -129,3 +129,12 @@ export function IconMoon({ className }: IconProps) {
     </svg>
   )
 }
+
+export function IconTrend({ className }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M3.5 17.5 9 12l3.5 3.5 8-8" />
+      <path d="M15 7.5h5.5V13" />
+    </svg>
+  )
+}
