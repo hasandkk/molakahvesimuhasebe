@@ -5,6 +5,7 @@ import { useTheme } from '../lib/theme'
 import { Logo } from './Logo'
 import { ToastProvider } from './toast'
 import {
+  IconChat,
   IconExpenses,
   IconHome,
   IconMoon,
@@ -34,6 +35,7 @@ function usePrefetchPages() {
       void import('../pages/Reports')
       void import('../pages/Settings')
       void import('../pages/Revenue')
+      void import('../pages/Assistant')
     }
     const idle = window.requestIdleCallback
     if (idle) {
@@ -75,6 +77,7 @@ const PRIMARY_NAV = [
 ]
 
 const MORE_NAV = [
+  { to: '/asistan', label: 'Asistan', hint: 'Ciro, satış, prim — sor, cevaplasın', Icon: IconChat, end: false },
   { to: '/ciro', label: 'Ciro', hint: 'BenimPOS canlı satışlar, sıralama', Icon: IconTrend, end: false },
   { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },
   { to: '/harcama', label: 'Harcama', hint: 'Kira, maaş, faturalar, tüm harcamalar', Icon: IconExpenses, end: false },

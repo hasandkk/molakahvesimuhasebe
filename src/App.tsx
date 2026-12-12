@@ -17,6 +17,7 @@ const Payroll = lazy(() => import('./pages/Payroll'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Revenue = lazy(() => import('./pages/Revenue'))
+const Assistant = lazy(() => import('./pages/Assistant'))
 
 export default function App() {
   const { session, loading } = useAuth()
@@ -56,6 +57,7 @@ export default function App() {
         <Route path="raporlar" element={<Reports />} />
         <Route path="tanimlar" element={<Settings />} />
         <Route path="ciro" element={<Revenue />} />
+        <Route path="asistan" element={<Assistant />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
