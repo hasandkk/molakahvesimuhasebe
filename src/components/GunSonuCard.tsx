@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addDays, today } from '../lib/date'
+import { addDays, nowIstanbul, today } from '../lib/date'
 import { money } from '../lib/format'
 import { PosError } from '../lib/benimpos'
 import { gunSonuMetni, loadGunSonu, type GunSonu } from '../lib/gunSonu'
+import { primleriMaasaEkle } from '../lib/kademePrim'
 import { useToast } from './toast'
 import { useOnRefresh } from '../lib/refresh'
 import { Button, Card, ErrorBox, Spinner, StandName, Tabs } from './ui'
@@ -13,7 +14,7 @@ import { Button, Card, ErrorBox, Spinner, StandName, Tabs } from './ui'
  */
 export function GunSonuCard() {
   const toast = useToast()
-  const [day, setDay] = useState<'bugun' | 'dun'>(() => (new Date().getHours() < 12 ? 'dun' : 'bugun'))
+  const [day, setDay] = useState<'bugun' | 'dun'>(() => (nowIstanbul().time < '12' ? 'dun' : 'bugun'))
   const [data, setData] = useState<GunSonu | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -42,6 +43,21 @@ export function GunSonuCard() {
   }, [load])
 
   useOnRefresh(() => void load())
+
+  const [adding, setAdding] = useState(false)
+  async function maasaEkle() {
+    if (!data) return
+    setAdding(true)
+    try {
+      const n = await primleriMaasaEkle(data.kademe, date, date)
+      toast(n ? `${n} kademe primi Maaş'a eklendi` : 'Bu günün primleri zaten eklenmiş')
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setAdding(false)
+    }
+  }
 
   async function copy() {
     if (!data) return
@@ -148,7 +164,39 @@ export function GunSonuCard() {
             </section>
 
             <section>
-              <h3 className={h}>Primler</h3>
+              <h3 className={h}>Kademe primleri{day === 'bugun' ? ' (gün bitmedi)' : ''}</h3>
+              {data.kademe.length === 0 ? (
+                <p className="text-sm text-stone-500">Satış yok.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {data.kademe.map((k) => (
+                    <li key={k.names.join('|')} className="flex items-baseline gap-2 text-sm">
+                      <span className="min-w-0 flex-1 truncate text-stone-900">{k.names.join(' + ')}</span>
+                      <span className="shrink-0 text-right text-xs">
+                        {!k.sonuc ? (
+                          <span className="text-amber-700">tablo yok</span>
+                        ) : k.sonuc.primKisi > 0 ? (
+                          <strong className="text-emerald-700">
+                            {k.sonuc.kademe > 5 ? 'hedef üstü' : `${k.sonuc.kademe}. kademe`} · {money(k.sonuc.primKisi)}
+                            {k.names.length > 1 ? ' kişi başı' : ''}
+                          </strong>
+                        ) : (
+                          <span className="text-stone-500">kademeye {money(Math.round(k.sonuc.sonraki.kalan))} kaldı</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {day === 'dun' && data.kademe.some((k) => (k.sonuc?.primKisi ?? 0) > 0) && (
+                <Button size="sm" variant="secondary" className="mt-2" onClick={() => void maasaEkle()} disabled={adding}>
+                  {adding ? 'Ekleniyor…' : "Dünün primlerini Maaş'a ekle"}
+                </Button>
+              )}
+            </section>
+
+            <section>
+              <h3 className={h}>Girilen primler</h3>
               {data.bonuses.length === 0 ? (
                 <p className="text-sm text-stone-500">Bu gün için girilmiş prim yok.</p>
               ) : (

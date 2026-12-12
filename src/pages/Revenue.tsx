@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { formatLong, today } from '../lib/date'
+import { formatLong, nowIstanbul, today } from '../lib/date'
 import { money, qty } from '../lib/format'
 import { byProduct, fetchPosSales, PosError, titleCase, totals, type PosResult } from '../lib/benimpos'
 import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from '../lib/ciroEkip'
@@ -8,6 +8,7 @@ import { useOnRefresh } from '../lib/refresh'
 import { useToast } from '../components/toast'
 import { HedefBar, HedefCard } from '../components/HedefCard'
 import { yuzde } from '../lib/hedef'
+import { primHesapla, tabloFor } from '../lib/prim'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Card, DateNav, Empty, ErrorBox, Spinner, Stat, Tabs, TimeInput } from '../components/ui'
 
@@ -28,8 +29,7 @@ const PRESETS: Record<Exclude<Preset, 'ozel'>, [string, string]> = {
 const REFRESH_MS = 60_000
 
 function nowHHMM() {
-  const d = new Date()
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return nowIstanbul().time.slice(0, 5)
 }
 
 export default function Revenue() {
@@ -227,6 +227,7 @@ export default function Revenue() {
                           <span className="block truncate text-xs text-stone-500">
                             {s.sales} satış{s.stand ? ` · ${s.stand}` : ''}
                           </span>
+                          {preset === 'gun' && <KademeSatir ciro={s.revenue} kisi={s.names.length} />}
                         </span>
                         <span className="shrink-0 text-right">
                           <span className="block text-base font-bold tabular-nums text-stone-900">{money(s.revenue)}</span>
@@ -300,5 +301,29 @@ export default function Revenue() {
         </>
       )}
     </>
+  )
+}
+
+/** Sıralamada ekibin kademe durumu: hangi kademede, bir sonrakine ne kaldı */
+function KademeSatir({ ciro, kisi }: { ciro: number; kisi: number }) {
+  const t = tabloFor(kisi)
+  if (!t) return null
+  const r = primHesapla(ciro, t)
+  const kb = kisi > 1 ? ' kişi başı' : ''
+  return (
+    <span className="block truncate text-xs">
+      {r.primKisi > 0 ? (
+        <strong className="text-emerald-700">
+          {r.kademe > 5 ? 'Hedef üstü' : `${r.kademe}. kademe`} · {money(r.primKisi)}
+          {kb}
+        </strong>
+      ) : (
+        <span className="text-stone-500">Kademe yok</span>
+      )}
+      <span className="text-stone-500">
+        {' '}
+        · {money(Math.round(r.sonraki.kalan))} sonra {money(r.sonraki.prim)}
+      </span>
+    </span>
   )
 }

@@ -768,6 +768,8 @@ const TABLE_LABELS: Record<string, string> = {
   recurring_payments: 'Düzenli ödemeler',
   payments: 'Harcama / ödeme kayıtları',
   revenue_targets: 'Ciro hedefleri',
+  prim_onerileri: 'Prim önerileri',
+  asistan_geri_bildirim: 'Asistan geri bildirimleri',
   daily_revenues: 'Günlük ciro (eski)',
   cash_movements: 'Kasa hareketleri (eski)',
   cash_counts: 'Kasa sayımları (eski)',

@@ -1,5 +1,6 @@
 import { addDays, addMonths, endOfMonth, startOfMonth, startOfWeek } from './date'
 import { satisEkibi, titleCase, type EkipVardiya } from './ciroEkip'
+import { primHesapla, tabloFor } from './prim'
 import type { PosSale } from './benimpos'
 
 /**
@@ -171,7 +172,7 @@ function gramsInName(name: string): number[] {
  * Son 8 haftanın verisinden kural tabanlı prim önerileri. Her öneri
  * rakamla gerekçelendirilir; tutarlar başlangıç önerisidir.
  */
-export function primOnerileri(all: Kayit[], shifts: EkipVardiya[], today: string): Oneri[] {
+export function primOnerileri(all: Kayit[], today: string): Oneri[] {
   const from = addDays(today, -56)
   const live = all.filter((s) => s.date >= from && s.date < today)
   if (live.length < 20) return []
@@ -241,18 +242,34 @@ export function primOnerileri(all: Kayit[], shifts: EkipVardiya[], today: string
       })
   }
 
-  // 4) Ekipler arası fark: vardiya başı ortalama
-  const perf = kisiPerformansi(live, shifts, { from, to: addDays(today, -1) }).filter((p) => p.vardiya >= 3 && p.ortVardiya)
-  if (perf.length >= 3) {
-    const sorted = [...perf].sort((a, b) => b.ortVardiya! - a.ortVardiya!)
-    const top = sorted[0]
-    const low = sorted[sorted.length - 1]
-    const med = sorted[Math.floor(sorted.length / 2)].ortVardiya!
-    if (low.ortVardiya! < top.ortVardiya! * 0.6)
+  // 4) Kademe sistemine göre: vardiyaların ne kadarı 1. kademeye ulaşıyor,
+  //    ne kadarı bir sonrakine çok az farkla kaçırıyor
+  const ekipGun = new Map<string, { ciro: number; kisi: number }>()
+  for (const r of rows) {
+    const k = `${r.date}|${r.names.join('+')}`
+    const e = ekipGun.get(k) ?? { ciro: 0, kisi: r.names.length }
+    e.ciro += r.amount
+    ekipGun.set(k, e)
+  }
+  const sonuc = [...ekipGun.values()]
+    .map((e) => ({ e, t: tabloFor(e.kisi) }))
+    .filter((x): x is { e: { ciro: number; kisi: number }; t: NonNullable<ReturnType<typeof tabloFor>> } => x.t !== null)
+    .map(({ e, t }) => ({ e, r: primHesapla(e.ciro, t) }))
+  if (sonuc.length >= 10) {
+    const ulasan = sonuc.filter((x) => x.r.kademe >= 1).length
+    const oran = Math.round((ulasan / sonuc.length) * 100)
+    const yakin = sonuc.filter((x) => x.r.sonraki.kalan <= x.r.sonraki.esik * 0.08).length
+    if (oran < 35)
       out.push({
-        baslik: 'Vardiya hedefi primi',
-        neden: `Vardiya başı ortalama ciro ${top.name} için ${tl0(top.ortVardiya!)}, ${low.name} için ${tl0(low.ortVardiya!)}. Orta değer ${tl0(med)}.`,
-        prim: `Vardiyada ${tl0(Math.round((med * 1.1) / 100) * 100)} cironun üstüne çıkan ekibe 100 ₺ (Ciro ekranında ekip hedefi olarak da koyabilirsin).`,
+        baslik: 'İlk kademe ulaşılmaz kalıyor',
+        neden: `Son 8 haftada vardiyaların yalnızca %${oran}'ü (${ulasan}/${sonuc.length}) 1. kademeye ulaştı. Çoğu ekip hiç prim görmüyor, motivasyonu düşer.`,
+        prim: 'Kademe tablosunun başına daha düşük bir basamak ekle (ör. tek kişide 5.500 ₺ → 75 ₺) ya da ilk kademeyi biraz indir.',
+      })
+    if (yakin >= Math.max(3, sonuc.length * 0.15))
+      out.push({
+        baslik: 'Kademeye az kalan vardiyalar',
+        neden: `${yakin} vardiya bir sonraki kademeyi %8'den az farkla kaçırdı.`,
+        prim: 'Akşam 20:00 civarı gruba "kademeye şu kadar kaldı" mesajı at (Ciro ekranındaki sıralama bunu gösteriyor); son saatlerde küçük bir kapanış primi (50 ₺) düşünebilirsin.',
       })
   }
 

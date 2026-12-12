@@ -3,7 +3,8 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { BenimposError, listSales, validateRange } from './benimpos.ts'
 import { summarize } from './ozet.ts'
 import { generate } from './gemini.ts'
-import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from './ekip.ts'
+import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipVardiya } from './ekip.ts'
+import { kurallarMetni, primHesapla, tabloFor } from './prim.ts'
 
 /**
  * Mola asistanı — Gemini ile sohbet, veriyi araçlarla çeker.
@@ -117,6 +118,69 @@ async function shiftsFor(ctx: Ctx, from: string, to: string): Promise<EkipVardiy
   }))
 }
 
+/**
+ * Her gün, her vardiya ekibinin cirosu ve kademe primi. Satış vardiyanın
+ * başladığı güne yazılır (gece yarısını geçen vardiya bölünmez).
+ */
+function kademePrimleri(
+  sales: Parameters<typeof ekipSiralamasi>[0],
+  shifts: EkipVardiya[],
+  range: { startDate: string; endDate: string },
+  simdi: { date: string; time: string },
+) {
+  const active = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end)
+  const rows = new Map<string, { tarih: string; names: string[]; stand: string | null; ciro: number }>()
+  for (const s of sales) {
+    if (s.cancelled) continue
+    const e = satisEkibi(s, active)
+    if (e.vardiyaGunu < range.startDate || e.vardiyaGunu > range.endDate) continue
+    const k = `${e.vardiyaGunu}|${e.names.join('+')}`
+    const row = rows.get(k) ?? { tarih: e.vardiyaGunu, names: e.names, stand: e.stand, ciro: 0 }
+    row.ciro += s.amount
+    rows.set(k, row)
+  }
+  return [...rows.values()]
+    .sort((a, b) => a.tarih.localeCompare(b.tarih) || b.ciro - a.ciro)
+    .slice(0, 400)
+    .map((r) => {
+      const t = tabloFor(r.names.length)
+      const p = t ? primHesapla(r.ciro, t) : null
+      return {
+        tarih: r.tarih,
+        ekip: r.names.join(' + '),
+        kisi_sayisi: r.names.length,
+        stand: r.stand,
+        ciro: Math.round(r.ciro),
+        gun_bitmedi: r.tarih === simdi.date,
+        kademe: p ? p.kademe : null,
+        kisi_basi_prim: p ? p.primKisi : null,
+        sonraki_kademe: p ? { ciro_esigi: p.sonraki.esik, kisi_basi_prim: p.sonraki.prim, kalan_ciro: Math.round(p.sonraki.kalan) } : null,
+        not: t ? null : `${r.names.length} kişilik vardiya için prim tablosu yok`,
+      }
+    })
+}
+
+/** Sahibinin önceki düzeltmeleri (beğenmediği cevaplar) — asistan bunlardan öğrenir */
+async function duzeltmeler(db: Ctx['db']): Promise<string> {
+  const { data } = await db
+    .from('asistan_geri_bildirim')
+    .select('soru, cevap, begendi, duzeltme')
+    .eq('begendi', false)
+    .order('created_at', { ascending: false })
+    .limit(15)
+  const list = (data ?? []).filter((r: Record<string, any>) => r.soru)
+  if (!list.length) return ''
+  return (
+    '\n\nSAHİBİNİN ÖNCEKİ DÜZELTMELERİ — bu tür sorularda aynı hatayı yapma:\n' +
+    list
+      .map(
+        (r: Record<string, any>) =>
+          `- Soru: "${String(r.soru).slice(0, 200)}" | Beğenmediği cevabın başı: "${String(r.cevap).replace(/\s+/g, ' ').slice(0, 160)}"${r.duzeltme ? ` | Doğrusu: "${String(r.duzeltme).slice(0, 300)}"` : ''}`,
+      )
+      .join('\n')
+  )
+}
+
 async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): Promise<unknown> {
   try {
     if (name === 'satis_ozeti') {
@@ -134,6 +198,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
         aralik: range,
         // Hazır metin: vardiya ekipleri birlikte, satışı olmayan vardiyalar 0 ₺
         ciro_siralamasi_metni: ekipSiralamaMetni(ekipler, donemEtiketi(range, simdi)),
+        kademe_primleri: kademePrimleri(result.sales, vardiyalar, range, simdi),
         ...summarize(result.sales, { includeSales: Boolean(args.satis_detayi) }),
       }
     }
@@ -164,7 +229,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
 
 /* ------------------------------------------------------------ Gemini */
 
-function systemPrompt() {
+function systemPrompt(ekler = '') {
   const now = istanbulNow()
   return `Sen Mola Kahvesi'nin yönetim asistanısın. Mola Kahvesi'nin birkaç kahve standı var (Kelkit Vadisi, Ziyade Opet, Gökkuşağı Opet, Zümrütevler Opet…); çalışanlar satışları BenimPOS'a giriyor. Sahibiyle Türkçe konuşuyorsun.
 
@@ -185,7 +250,15 @@ CİRO SIRALAMASI — "ciro sıralaması", "kim ne kadar sattı", "sıralama" gib
 - Standda birlikte çalışanlar aynı satırda ("Melek + Şevval Akyıldız"), çünkü satışı çoğu zaman tek kişi giriyor; satış, o saatte standda vardiyada olan herkese yazılmış.
 - Vardiyası başlamış ama henüz satışı olmayanlar 0 ₺ ile listelenmiş.
 - Toplam ciro satırı bilerek yok; toplam ekleme.
-Metne yıldız, emoji, açıklama ekleme; satır silme ya da birleştirme. Kullanıcı ayrıca bir şey sorduysa (ör. prim), metinden sonra boş satır bırakıp kısa ekle.`
+Metne yıldız, emoji, açıklama ekleme; satır silme ya da birleştirme. Kullanıcı ayrıca bir şey sorduysa (ör. prim), metinden sonra boş satır bırakıp kısa ekle.
+
+KADEME PRİMİ SİSTEMİ (sahibinin uyguladığı prim; maaşa eklenir):
+${kurallarMetni()}
+- Basamaklar toplanmaz; ulaşılan en yüksek basamağın primi verilir. Prim vardiya ekibinin o günkü cirosuna göre hesaplanır.
+- İki kişilik vardiyada prim KİŞİ BAŞIDIR (ikisi de aynı tutarı alır).
+- 3 ve üstü kişilik vardiya için tablo yok; öyle bir durumda bunu belirt.
+- "Kim prim aldı / kaçıncı kademede / kademeye ne kaldı" sorularında satis_ozeti aracının kademe_primleri alanını kullan; kendin hesaplama. gun_bitmedi true ise "şu an itibarıyla" de.
+- Prim önerisi istenirse bu sistemi tekrar önerme; onu tamamlayan, veriden gerekçeli öneriler ver.${ekler}`
 }
 
 /* ------------------------------------------------------------ Sunucu */
@@ -219,11 +292,12 @@ Deno.serve(async (req) => {
 
   const ctx: Ctx = { creds: { branchId: Deno.env.get('BENIMPOS_BRANCH_ID') || DEFAULT_BRANCH_ID, apiKey, secretKey }, db }
   const used: string[] = []
+  const ogrenilen = await duzeltmeler(db).catch(() => '')
 
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const res = await generate(geminiKey, {
-        systemInstruction: { parts: [{ text: systemPrompt() }] },
+        systemInstruction: { parts: [{ text: systemPrompt(ogrenilen) }] },
         contents,
         tools: TOOLS,
         generationConfig: { temperature: 0.2 },

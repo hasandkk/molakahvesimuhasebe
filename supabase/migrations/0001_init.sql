@@ -282,6 +282,11 @@ create table if not exists public.employee_bonuses (
 alter table public.employee_bonuses
   drop constraint if exists employee_bonuses_work_date_employee_id_key;
 
+-- Kademe primi gibi otomatik eklenen primler: aynı prim iki kez eklenemesin
+-- (iki cihazdan basma, not düzenleme…). Elle girilen primlerde boş kalır.
+alter table public.employee_bonuses add column if not exists kaynak_anahtar text;
+create unique index if not exists employee_bonuses_kaynak_anahtar_key on public.employee_bonuses (kaynak_anahtar);
+
 create index if not exists employee_bonuses_date_idx on public.employee_bonuses (work_date);
 create index if not exists employee_bonuses_employee_idx on public.employee_bonuses (employee_id);
 
@@ -392,6 +397,35 @@ drop trigger if exists expenses_updated_at on public.expenses;
 create trigger expenses_updated_at
   before update on public.expenses
   for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------------
+-- prim_onerileri — Analiz > Prim önerisi: yıldızlanan / silinen öneriler
+--   ve yapay zekanın verdiği yeni öneriler. key: 'kural:<başlık>' ya da
+--   'yapay:<uuid>'.
+-- asistan_geri_bildirim — asistan cevaplarına beğen / beğenme ve düzeltme;
+--   son düzeltmeler asistana örnek olarak verilir.
+-- ---------------------------------------------------------------------
+create table if not exists public.prim_onerileri (
+  id          uuid primary key default gen_random_uuid(),
+  key         text not null unique,
+  kaynak      text not null default 'kural' check (kaynak in ('kural', 'yapay')),
+  baslik      text not null,
+  neden       text,
+  prim        text,
+  durum       text not null default 'yeni' check (durum in ('yeni', 'favori', 'gizli')),
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.asistan_geri_bildirim (
+  id          uuid primary key default gen_random_uuid(),
+  soru        text not null,
+  cevap       text not null,
+  begendi     boolean not null,
+  duzeltme    text,
+  created_by  uuid references auth.users(id) default auth.uid(),
+  created_at  timestamptz not null default now()
+);
+create index if not exists asistan_geri_bildirim_created_idx on public.asistan_geri_bildirim (created_at desc);
 
 -- ---------------------------------------------------------------------
 -- revenue_targets — günlük ciro hedefleri (Ciro ekranındaki çubuklar)
@@ -885,7 +919,8 @@ declare
     'stock_counts', 'stock_count_items', 'stock_transfers', 'stock_transfer_items',
     'payroll_settings', 'employee_bonuses', 'employee_advances',
     'stock_sales', 'stock_sale_items',
-    'expenses', 'recurring_payments', 'payments', 'revenue_targets'
+    'expenses', 'recurring_payments', 'payments', 'revenue_targets',
+    'prim_onerileri', 'asistan_geri_bildirim'
   ];
 begin
   foreach t in array tables loop

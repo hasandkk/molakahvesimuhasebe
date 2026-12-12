@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../components/toast'
 import { PayrollPaidBar } from '../components/PayrollPaidBar'
+import { KademePrimCard } from '../components/KademePrimCard'
 import { useQuery } from '../lib/useQuery'
 import { fetchActiveEmployees, fetchAllEmployees } from '../lib/refData'
 import { addDays, formatDayMonth, formatLong, formatShort, startOfWeek, today } from '../lib/date'
@@ -345,6 +346,8 @@ export default function Payroll() {
       {mode === 'haftalik' && data && (
         <PayrollPaidBar payDay={payDay} total={grand.total} period={donemMetni} />
       )}
+
+      <KademePrimCard from={period.from} to={period.to} onAdded={() => void reload()} />
 
       {loading && !data && <Spinner />}
 

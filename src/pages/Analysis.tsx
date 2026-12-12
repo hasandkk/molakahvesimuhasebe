@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { addDays, formatDayMonth, today } from '../lib/date'
+import { addDays, formatDayMonth, nowIstanbul, today } from '../lib/date'
 import { money } from '../lib/format'
 import { useQuery } from '../lib/useQuery'
 import { fetchPosSales } from '../lib/benimpos'
@@ -20,6 +20,7 @@ import {
   type Kayit,
 } from '../lib/karsilastirma'
 import { useToast } from '../components/toast'
+import { fetchKayitli, kuralKey, setDurum, yeniOneriIste, type KayitliOneri } from '../lib/oneriler'
 import { Avatar, Button, Card, Empty, ErrorBox, Spinner, StandName, Tabs } from '../components/ui'
 
 /**
@@ -55,8 +56,7 @@ async function fetchData(): Promise<Data> {
     fetchPosSales({ startDate: range.from, startTime: '00:00:00', endDate: range.to, endTime: '23:59:59' }),
     fetchShiftsRange(range.from, range.to),
   ])
-  const d = new Date()
-  const nowTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:00`
+  const nowTime = `${nowIstanbul().time.slice(0, 5)}:00`
   const rows = gunStandCiro(pos.sales, shifts)
   // Sekme değiştirirken yeniden hesaplanmasın diye bir kez
   return { shifts, rows, day, nowTime, analiz: gunAnalizi(rows, day) }
@@ -372,13 +372,71 @@ function Calisanlar({ data }: { data: Data }) {
 
 /* ------------------------------------------------------- Prim önerileri */
 
+function Yildiz({ dolu }: { dolu: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill={dolu ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" aria-hidden>
+      <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z" />
+    </svg>
+  )
+}
+
 function Oneriler({ data }: { data: Data }) {
   const toast = useToast()
-  const list = useMemo(() => oneriCache.get(data) ?? oneriCache.set(data, primOnerileri(data.rows, data.shifts, data.day)).get(data)!, [data])
+  const kurallar = useMemo(() => oneriCache.get(data) ?? oneriCache.set(data, primOnerileri(data.rows, data.day)).get(data)!, [data])
+  const { data: kayitli, reload, error } = useQuery(fetchKayitli, [])
+  const [busy, setBusy] = useState(false)
+  const [silinenler, setSilinenler] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  // Kural önerileri + kayıtlı (yıldızlı / silinmiş / yapay zeka) öneriler
+  const hepsi: KayitliOneri[] = useMemo(() => {
+    const byKey = new Map((kayitli ?? []).map((k) => [k.key, k]))
+    const kural = kurallar.map((o) => {
+      const k = byKey.get(kuralKey(o))
+      return { ...o, key: kuralKey(o), kaynak: 'kural' as const, durum: k?.durum ?? ('yeni' as const) }
+    })
+    const yapay = (kayitli ?? []).filter((k) => k.kaynak === 'yapay')
+    return [...yapay, ...kural]
+  }, [kurallar, kayitli])
+  const gorunen = hepsi
+    .filter((o) => o.durum !== 'gizli')
+    .sort((a, b) => (a.durum === 'favori' ? 0 : 1) - (b.durum === 'favori' ? 0 : 1))
+  const gizli = hepsi.filter((o) => o.durum === 'gizli')
+
+  async function durum(o: KayitliOneri, d: 'yeni' | 'favori' | 'gizli') {
+    try {
+      await setDurum(o, d)
+      await reload()
+      if (d === 'gizli')
+        toast('Öneri silindi', 'success', {
+          label: 'Geri al',
+          run: async () => {
+            await setDurum(o, o.durum)
+            await reload()
+          },
+        })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function yeni() {
+    setBusy(true)
+    setErr(null)
+    try {
+      const rows = await yeniOneriIste(hepsi)
+      await reload()
+      toast(`${rows.length} yeni öneri eklendi`)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function copy() {
     const lines = ['Prim önerileri', '']
-    list.forEach((o, i) => lines.push(`${i + 1}. ${o.baslik}`, `   Neden: ${o.neden}`, `   Öneri: ${o.prim}`, ''))
+    gorunen.forEach((o, i) => lines.push(`${i + 1}. ${o.baslik}`, `   Neden: ${o.neden}`, `   Öneri: ${o.prim}`, ''))
     try {
       await navigator.clipboard.writeText(lines.join('\n').trim())
       toast('Öneriler kopyalandı')
@@ -391,7 +449,7 @@ function Oneriler({ data }: { data: Data }) {
     <Card
       title="Prim önerileri"
       action={
-        list.length ? (
+        gorunen.length ? (
           <Button size="sm" variant="secondary" onClick={() => void copy()}>
             Kopyala
           </Button>
@@ -399,25 +457,69 @@ function Oneriler({ data }: { data: Data }) {
       }
     >
       <p className="mb-3 text-xs text-stone-500">
-        Son 8 haftanın satışlarına bakılarak hazırlandı: satışın zayıf kaldığı saat, gün ve ürünlere prim koymak en çok fark yaratır.
-        Tutarlar başlangıç önerisidir; Asistan'a "bana prim öner" diyerek de konuşabilirsin.
+        Son 8 haftanın satışlarına ve kademe prim sistemine göre. Beğendiğini yıldızla (en üste çıkar), beğenmediğini sil.
+        "Yeni öneri ver" yapay zekadan, yıldızladıklarına benzer ve sildiklerine benzemeyen 3 yeni öneri ister.
       </p>
-      {list.length === 0 ? (
-        <Empty>Öneri çıkarmak için yeterli satış yok (en az birkaç haftalık veri gerekiyor).</Empty>
+      <Button className="mb-3 w-full" onClick={() => void yeni()} disabled={busy}>
+        {busy ? 'Veriye bakıyor… (20–30 sn sürebilir)' : 'Yeni öneri ver'}
+      </Button>
+      {(err || error) && (
+        <div className="mb-3">
+          <ErrorBox message={(err ?? error)!} />
+        </div>
+      )}
+      {gorunen.length === 0 ? (
+        <Empty>Gösterilecek öneri yok. "Yeni öneri ver" ile yapay zekadan iste.</Empty>
       ) : (
         <ol className="space-y-3">
-          {list.map((o, i) => (
-            <li key={i} className="rounded-xl bg-stone-50 px-3 py-2.5">
-              <p className="text-sm font-semibold text-stone-900">
-                {i + 1}. {o.baslik}
-              </p>
-              <p className="mt-1 text-xs text-stone-600">{o.neden}</p>
+          {gorunen.map((o) => (
+            <li key={o.key} className={`rounded-xl px-3 py-2.5 ${o.durum === 'favori' ? 'bg-gold-100' : 'bg-stone-50'}`}>
+              <div className="flex items-start gap-2">
+                <p className="min-w-0 flex-1 text-sm font-semibold text-stone-900">
+                  {o.baslik}
+                  {o.kaynak === 'yapay' && <span className="ml-1.5 rounded bg-brand-100 px-1.5 py-0.5 text-[10px] font-medium text-brand-800">yapay zeka</span>}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void durum(o, o.durum === 'favori' ? 'yeni' : 'favori')}
+                  className={`-m-1 shrink-0 p-1 ${o.durum === 'favori' ? 'text-gold-600' : 'text-stone-400'}`}
+                  aria-label={o.durum === 'favori' ? 'Yıldızı kaldır' : 'Yıldızla'}
+                  aria-pressed={o.durum === 'favori'}
+                >
+                  <Yildiz dolu={o.durum === 'favori'} />
+                </button>
+              </div>
+              {o.neden && <p className="mt-1 text-xs text-stone-600">{o.neden}</p>}
               <p className="mt-1.5 text-sm text-brand-800">
                 <strong>Öneri:</strong> {o.prim}
               </p>
+              <div className="mt-1.5 flex justify-end">
+                <button type="button" onClick={() => void durum(o, 'gizli')} className="text-xs font-medium text-stone-500 active:text-red-700">
+                  Sil
+                </button>
+              </div>
             </li>
           ))}
         </ol>
+      )}
+      {gizli.length > 0 && (
+        <div className="mt-3">
+          <button type="button" className="text-xs font-medium text-brand-700" onClick={() => setSilinenler(!silinenler)}>
+            {silinenler ? 'Silinenleri gizle' : `Silinenler (${gizli.length})`}
+          </button>
+          {silinenler && (
+            <ul className="mt-2 space-y-1">
+              {gizli.map((o) => (
+                <li key={o.key} className="flex items-center gap-2 text-sm text-stone-500">
+                  <span className="min-w-0 flex-1 truncate line-through">{o.baslik}</span>
+                  <button type="button" className="shrink-0 text-xs font-medium text-brand-700" onClick={() => void durum(o, 'yeni')}>
+                    Geri getir
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </Card>
   )

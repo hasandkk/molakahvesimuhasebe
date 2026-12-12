@@ -15,8 +15,32 @@ export function toISODate(date: Date): string {
   return `${y}-${m}-${d}`
 }
 
+/**
+ * İşletme Türkiye'de: "bugün" ve "şu an" her zaman Europe/Istanbul saatine
+ * göre. Telefon başka saat diliminde olsa (yurt dışı, yanlış ayar) da
+ * Ciro, Analiz ve gün sonu aynı güne bakar.
+ */
+const istFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Istanbul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+})
+
+/** Türkiye saatiyle şu an: { date: 'YYYY-MM-DD', time: 'HH:MM:SS' } */
+export function nowIstanbul(): { date: string; time: string } {
+  const parts = istFmt.formatToParts(new Date())
+  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
+  const hour = g('hour') === '24' ? '00' : g('hour')
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${hour}:${g('minute')}:${g('second')}` }
+}
+
 export function today(): string {
-  return toISODate(new Date())
+  return nowIstanbul().date
 }
 
 export function addDays(iso: string, days: number): string {

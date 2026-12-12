@@ -1,4 +1,6 @@
 import { supabase } from './supabase'
+import { nowIstanbul } from './date'
+import { gunPrimleri, NOT_ON_EK, type PrimSatir } from './kademePrim'
 import { fetchPosSales, PosError, titleCase, type PosSale } from './benimpos'
 import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipSatir, type EkipVardiya } from './ciroEkip'
 
@@ -19,7 +21,7 @@ export async function fetchShiftsRange(from: string, to: string): Promise<EkipVa
   d.setUTCDate(d.getUTCDate() - 1)
   const { data, error } = await supabase
     .from('shift_assignments')
-    .select('work_date, kind, start_time, end_time, employees(full_name), stands(name)')
+    .select('work_date, kind, start_time, end_time, employee_id, employees(full_name), stands(name)')
     .gte('work_date', d.toISOString().slice(0, 10))
     .lte('work_date', to)
     .limit(5000)
@@ -27,6 +29,7 @@ export async function fetchShiftsRange(from: string, to: string): Promise<EkipVa
   return (data ?? []).map((r) => {
     const row = r as unknown as {
       work_date: string
+      employee_id: string
       kind: string
       start_time: string | null
       end_time: string | null
@@ -40,6 +43,7 @@ export async function fetchShiftsRange(from: string, to: string): Promise<EkipVa
       end: row.end_time,
       name: row.employees?.full_name ?? '?',
       stand: row.stands?.name ?? '?',
+      employeeId: row.employee_id,
     }
   })
 }
@@ -56,6 +60,8 @@ export type GunSonu = {
   grams: [string, number][]
   products: UrunSatir[]
   bonuses: Prim[]
+  /** Vardiya ekiplerinin kademe primleri (cirosu olanlar) */
+  kademe: PrimSatir[]
   fetchedAt: string
 }
 
@@ -74,20 +80,6 @@ function gramsInName(name: string): number[] {
 
 const gramLabel = (g: number) => (g >= 1000 && g % 1000 === 0 ? `${g / 1000} kg` : `${g} gr`)
 
-function nowIstanbul() {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Istanbul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date())
-  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
-  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${g('hour')}:${g('minute')}:${g('second')}` }
-}
 
 export function buildGunSonu(date: string, sales: PosSale[], shifts: EkipVardiya[], bonuses: Prim[]): Omit<GunSonu, 'fetchedAt'> {
   const pencere = { startDate: date, startTime: '00:00:00', endDate: date, endTime: '23:59:59' }
@@ -122,6 +114,7 @@ export function buildGunSonu(date: string, sales: PosSale[], shifts: EkipVardiya
       .sort((a, b) => b.quantity - a.quantity)
       .slice(0, 5),
     bonuses,
+    kademe: gunPrimleri(date, sales, shifts).filter((r) => r.ciro > 0),
   }
 }
 
@@ -139,6 +132,16 @@ export async function loadGunSonu(date: string): Promise<GunSonu> {
   return { ...buildGunSonu(date, pos.sales, shifts, bonuses), fetchedAt: pos.fetchedAt }
 }
 
+/** "Duygu + Cemre — 16.800 ₺ ciro · 3. kademe · kişi başı 800 ₺" */
+export function kademeSatiri(k: PrimSatir) {
+  const ad = k.names.join(' + ')
+  if (!k.sonuc) return `${ad} — ${tl(Math.round(k.ciro))} ciro · ${k.names.length} kişilik vardiya için prim tablosu yok`
+  const s = k.sonuc
+  const kisi = k.names.length > 1 ? 'kişi başı ' : ''
+  if (s.primKisi <= 0) return `${ad} — ${tl(Math.round(k.ciro))} ciro · 1. kademeye ${tl(Math.round(s.sonraki.kalan))} kaldı`
+  return `${ad} — ${tl(Math.round(k.ciro))} ciro · ${s.kademe > 5 ? 'hedef üstü' : `${s.kademe}. kademe`} · ${kisi}${tl(s.primKisi)}`
+}
+
 const tl = (n: number) =>
   `${new Intl.NumberFormat('tr-TR', Number.isInteger(n) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} ₺`
 
@@ -154,8 +157,13 @@ export function gunSonuMetni(r: Omit<GunSonu, 'fetchedAt'>) {
   if (r.grams.length) lines.push(r.grams.map(([g, n]) => `${g}: ${n}`).join(' · '))
   r.products.forEach((p, i) => lines.push(`${i + 1}. ${p.name} — ${p.quantity} adet`))
   if (!r.grams.length && !r.products.length) lines.push('Satış yok.')
-  lines.push('', 'Primler')
-  if (r.bonuses.length) r.bonuses.forEach((b) => lines.push(`${b.name} — ${tl(b.amount)}${b.note ? ` (${b.note})` : ''}`))
-  else lines.push('Bu gün için girilmiş prim yok.')
+  lines.push('', 'Kademe primleri')
+  if (r.kademe.length) r.kademe.forEach((k) => lines.push(kademeSatiri(k)))
+  else lines.push('Satış yok.')
+  const elle = r.bonuses.filter((b) => !(b.note ?? '').startsWith(NOT_ON_EK))
+  if (elle.length) {
+    lines.push('', 'Diğer primler')
+    elle.forEach((b) => lines.push(`${b.name} — ${tl(b.amount)}${b.note ? ` (${b.note})` : ''}`))
+  }
   return lines.join('\n')
 }

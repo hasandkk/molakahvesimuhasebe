@@ -20,6 +20,8 @@ export type EkipVardiya = {
   start: string | null
   end: string | null
   kind: string
+  /** Çalışan kimliği (prim kaydı için; asistan tarafında olmayabilir) */
+  employeeId?: string
 }
 
 export type EkipPencere = { startDate: string; startTime: string; endDate: string; endTime: string }
@@ -90,24 +92,46 @@ function covers(v: EkipVardiya, date: string, t: number, pay = 0) {
   return (v.date === date && t >= s - pay) || (v.date === prevDay(date) && t < e + pay)
 }
 
-/** POS'taki ad (DUYGU) ile vardiyadaki ad (Duygu / Şevval Akyıldız) aynı kişi mi */
-function sameName(pos: string, emp: string) {
-  return norm(pos) === norm(emp) || first(pos) === first(emp)
+/**
+ * POS'taki ad (DUYGU / ŞEVVAL AKYILDIZ) o gün vardiyadaki kişilerden hangisi.
+ * Önce tam ad; olmazsa ilk ad, ama yalnız o gün o ilk ada sahip TEK kişi
+ * varsa (iki Şevval varsa tahmin etmez, eşleşmez).
+ */
+function ownShifts(pos: string, near: EkipVardiya[]) {
+  const full = near.filter((v) => norm(v.name) === norm(pos))
+  if (full.length) return full
+  const byFirst = near.filter((v) => first(v.name) === first(pos))
+  const kisiler = new Set(byFirst.map((v) => norm(v.name)))
+  return kisiler.size === 1 ? byFirst : []
+}
+
+/** Vardiyanın verilen güne/dakikaya uzaklığı (dakika); içindeyse 0 */
+function distance(v: EkipVardiya, date: string, t: number) {
+  if (v.date !== date || !v.start || !v.end) return Infinity
+  const s = mins(v.start)
+  const e = mins(v.end) > s ? mins(v.end) : 24 * 60
+  return t < s ? s - t : t >= e ? t - e : 0
 }
 
 const key = (names: string[]) => names.map(norm).sort().join('|')
 
 /** Bir satış kime yazılır: satış anında o standda vardiyada olan herkes (ekip) ve stand */
-export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string[]; stand: string | null } {
+export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string[]; stand: string | null; vardiyaGunu: string } {
   const t = mins(s.time)
   // Yalnız o günün ve (gece yarısını geçen vardiyalar için) bir önceki günün vardiyaları
   const idx = byDay(shifts)
   const near = [...(idx.get(s.date) ?? []), ...(idx.get(prevDay(s.date)) ?? [])]
   // Satıcının o anki vardiyası (önce tam saat, sonra yarım saat payla, sonra o günkü herhangi biri)
-  const own = near.filter((v) => sameName(s.staffName, v.name))
+  const own = ownShifts(s.staffName, near)
   const exact = own.find((v) => covers(v, s.date, t))
-  const mine = exact ?? own.find((v) => covers(v, s.date, t, PAY)) ?? own.find((v) => v.date === s.date)
-  if (!mine) return { names: [titleCase(s.staffName)], stand: null }
+  // Saat dışındaysa: yarım saat payla, olmazsa o gün saatçe EN YAKIN vardiya
+  // (aynı gün iki standda çalışan kişide yanlış standa düşmesin)
+  const nearest = () =>
+    own
+      .filter((v) => v.date === s.date)
+      .sort((a, b) => distance(a, s.date, t) - distance(b, s.date, t))[0]
+  const mine = exact ?? own.find((v) => covers(v, s.date, t, PAY)) ?? nearest()
+  if (!mine) return { names: [titleCase(s.staffName)], stand: null, vardiyaGunu: s.date }
   const ok = (v: EkipVardiya) => v.stand === mine.stand
   // Vardiya saatindeyse o an standda olan herkes; vardiyası dışında girdiyse
   // (erken açma, geç kapatma) kendi vardiyasındaki arkadaşları
@@ -115,7 +139,8 @@ export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string
     ? near.filter((v) => ok(v) && covers(v, s.date, t))
     : near.filter((v) => ok(v) && v.date === mine.date && v.start === mine.start && v.end === mine.end)
   const names = [...new Set([mine.name, ...team.map((v) => v.name)].map(titleCase))]
-  return { names: names.sort((a, b) => a.localeCompare(b, 'tr')), stand: mine.stand }
+  // vardiyaGunu: gece yarısını geçen vardiyada satış ertesi güne düşse de vardiyanın başladığı gün
+  return { names: names.sort((a, b) => a.localeCompare(b, 'tr')), stand: mine.stand, vardiyaGunu: mine.date }
 }
 
 export function ekipSiralamasi(sales: EkipSatis[], vardiyalar: EkipVardiya[], pencere: EkipPencere, simdi?: { date: string; time: string }) {

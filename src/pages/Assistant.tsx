@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { ask, geriBildirim } from '../lib/asistan'
 import { Button, ErrorBox } from '../components/ui'
 import { LogoBadge } from '../components/Logo'
 import { useToast } from '../components/toast'
@@ -49,24 +49,6 @@ function loadHistory(): Msg[] {
   }
 }
 
-async function ask(messages: Msg[]): Promise<string> {
-  const { data, error } = await supabase.functions.invoke('asistan', { body: { messages } })
-  if (error) {
-    const ctx = (error as { context?: Response }).context
-    let message = 'Asistana ulaşılamadı.'
-    if (ctx && typeof ctx.json === 'function') {
-      try {
-        const body = await ctx.json()
-        if (body?.error) message = body.error
-      } catch {
-        /* gövde yok */
-      }
-    }
-    throw new Error(message)
-  }
-  return (data as { text: string }).text
-}
-
 /** **kalın** ve satır başlarını göster; başka biçim yok. */
 function renderText(text: string): ReactNode {
   return text.split('\n').map((line, i) => (
@@ -99,7 +81,6 @@ const plain = (text: string) => text.replace(/\*\*([^*]+)\*\*/g, '$1')
 export default function Assistant() {
   const from = (useLocation().state as { from?: string } | null)?.from
   const suggestions = suggestionsFor(from)
-  const toast = useToast()
   const [messages, setMessages] = useState<Msg[]>(loadHistory)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -206,18 +187,7 @@ export default function Assistant() {
                 <div className="rounded-2xl rounded-tl-md border border-stone-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-stone-800 shadow-sm">
                   {renderText(m.text)}
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(plain(m.text))
-                      .then(() => toast('Kopyalandı — gruba yapıştırabilirsin'))
-                      .catch(() => toast('Kopyalanamadı', 'info'))
-                  }
-                  className="mt-1 px-1 text-xs font-medium text-stone-500 active:text-brand-700"
-                >
-                  Kopyala
-                </button>
+                <Geri soru={messages[i - 1]?.role === 'user' ? messages[i - 1].text : ''} cevap={m.text} />
               </div>
             </div>
           ),
@@ -278,6 +248,89 @@ export default function Assistant() {
           Sor
         </Button>
       </form>
+    </div>
+  )
+}
+
+function Thumb({ down, active }: { down?: boolean; active?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`h-4 w-4 ${down ? 'rotate-180' : ''}`} fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3Z" />
+      <path d="M7 10l4-7a2 2 0 0 1 3 2l-1 4h6a2 2 0 0 1 2 2.3l-1.3 7A2 2 0 0 1 17.7 20H7" />
+    </svg>
+  )
+}
+
+/**
+ * Cevabın altı: kopyala, beğen, beğenme. Beğenmeyince "doğrusu neydi?"
+ * sorulur; düzeltmeler asistana sonraki sorularda örnek olarak verilir.
+ */
+function Geri({ soru, cevap }: { soru: string; cevap: string }) {
+  const toast = useToast()
+  const [oy, setOy] = useState<'iyi' | 'kotu' | null>(null)
+  const [form, setForm] = useState(false)
+  const [duzeltme, setDuzeltme] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function gonder(begendi: boolean, text: string | null) {
+    setBusy(true)
+    try {
+      await geriBildirim(soru, cevap, begendi, text)
+      setOy(begendi ? 'iyi' : 'kotu')
+      setForm(false)
+      toast(begendi ? 'Teşekkürler, kaydedildi' : 'Kaydedildi — asistan bundan sonra buna göre cevaplayacak')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Kaydedilemedi', 'info')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const btn = 'flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium text-stone-500 active:text-brand-700 disabled:opacity-50'
+  return (
+    <div className="mt-1">
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          className={btn}
+          onClick={() =>
+            void navigator.clipboard
+              .writeText(plain(cevap))
+              .then(() => toast('Kopyalandı — gruba yapıştırabilirsin'))
+              .catch(() => toast('Kopyalanamadı', 'info'))
+          }
+        >
+          Kopyala
+        </button>
+        <button type="button" className={`${btn} ${oy === 'iyi' ? 'text-emerald-700' : ''}`} disabled={busy || oy !== null} onClick={() => void gonder(true, null)} aria-label="Beğendim">
+          <Thumb active={oy === 'iyi'} />
+        </button>
+        <button type="button" className={`${btn} ${oy === 'kotu' ? 'text-red-700' : ''}`} disabled={busy || oy !== null} onClick={() => setForm(!form)} aria-label="Beğenmedim">
+          <Thumb down active={oy === 'kotu'} />
+        </button>
+      </div>
+      {form && (
+        <div className="mt-1 space-y-2 rounded-xl border border-stone-200 bg-white p-2.5 shadow-sm">
+          <label className="block text-xs text-stone-600" htmlFor="duzeltme">
+            Doğrusu neydi? İstersen kısaca yaz (ör. "stand bazında istemiştim").
+          </label>
+          <textarea
+            id="duzeltme"
+            rows={2}
+            value={duzeltme}
+            onChange={(e) => setDuzeltme(e.target.value)}
+            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-sm text-stone-900"
+          />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setForm(false)} disabled={busy}>
+              Vazgeç
+            </Button>
+            <Button size="sm" onClick={() => void gonder(false, duzeltme.trim() || null)} disabled={busy}>
+              Gönder
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
