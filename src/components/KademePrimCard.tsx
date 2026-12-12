@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { addDays, formatDayMonth, formatWeekday, today } from '../lib/date'
 import { money } from '../lib/format'
 import { useQuery } from '../lib/useQuery'
@@ -11,7 +11,18 @@ import { Button, Card, ErrorBox, Skeleton } from './ui'
  * prim tablosu). "Maaş'a ekle" hak edilenleri prim olarak yazar; maaş
  * toplamına girer. Daha önce eklenenler tekrar eklenmez.
  */
-export function KademePrimCard({ from, to, onAdded }: { from: string; to: string; onAdded: () => void }) {
+export function KademePrimCard({
+  from,
+  to,
+  onAdded,
+  onBekleyen,
+}: {
+  from: string
+  to: string
+  onAdded: () => void
+  /** Çalışan kimliği → henüz Maaş'a eklenmemiş kademe primi */
+  onBekleyen?: (m: Map<string, number>) => void
+}) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -23,6 +34,12 @@ export function KademePrimCard({ from, to, onAdded }: { from: string; to: string
     const son = to < today() ? to : addDays(today(), -1)
     return { rows, ...primDurumu(rows, eklenmis, from, son) }
   }, [from, to])
+
+  useEffect(() => {
+    const m = new Map<string, number>()
+    for (const e of data?.eklenecek ?? []) m.set(e.employee_id, (m.get(e.employee_id) ?? 0) + e.amount)
+    onBekleyen?.(m)
+  }, [data])
 
   const ozet = useMemo(() => {
     const kisi = new Map<string, { name: string; toplam: number; gunler: number }>()

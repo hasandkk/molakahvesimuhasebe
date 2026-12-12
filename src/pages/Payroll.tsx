@@ -90,6 +90,9 @@ export default function Payroll() {
   const [customFrom, setCustomFrom] = useState(addDays(today(), -30))
   const [customTo, setCustomTo] = useState(today())
   const [expanded, setExpanded] = useState<string | null>(null)
+  // Kademe primi kartından: çalışan → henüz Maaş'a eklenmemiş prim
+  const [bekleyen, setBekleyen] = useState<Map<string, number>>(new Map())
+  const bekleyenToplam = [...bekleyen.values()].reduce((a, b) => a + b, 0)
   const toast = useToast()
 
   const period =
@@ -207,6 +210,9 @@ export default function Payroll() {
         ...r,
         days: [...r.days].sort((a, b) => a.date.localeCompare(b.date)),
         total: r.wageTotal + r.bonusTotal - r.advanceTotal,
+        // Avans hakedişi aştıysa ödenecek 0, fazlası sonraki haftaya devreder
+        odenecek: Math.max(0, r.wageTotal + r.bonusTotal - r.advanceTotal),
+        devir: Math.max(0, r.advanceTotal - r.wageTotal - r.bonusTotal),
       }))
       // Kaydı olanlar üstte, tutarı büyükten küçüğe; boşlar en altta isimle.
       .sort((a, b) => {
@@ -223,9 +229,11 @@ export default function Payroll() {
       wage: acc.wage + r.wageTotal,
       bonus: acc.bonus + r.bonusTotal,
       advance: acc.advance + r.advanceTotal,
-      total: acc.total + r.total,
+      // Elden çıkacak para: eksiye düşen kişi "−" ile toplamı düşürmez
+      total: acc.total + r.odenecek,
+      devir: acc.devir + r.devir,
     }),
-    { wage: 0, bonus: 0, advance: 0, total: 0 },
+    { wage: 0, bonus: 0, advance: 0, total: 0, devir: 0 },
   )
 
   /** Ödeme listesine sadece o dönemde kaydı olanlar girer. */
@@ -243,7 +251,8 @@ export default function Payroll() {
     for (const r of payableRows) {
       const gun = r.days.filter((d) => d.dayIndex !== null).length
       const avans = r.advanceTotal > 0 ? ` (avans −${money(r.advanceTotal)})` : ''
-      lines.push(`${r.name} — ${gun} gün${avans} · ${money(r.total)}`)
+      const devir = r.devir > 0 ? ` (${money(r.devir)} sonraki haftaya devreder)` : ''
+      lines.push(`${r.name} — ${gun} gün${avans} · ${money(r.odenecek)}${devir}`)
     }
     lines.push('', `Toplam: ${money(grand.total)}`)
     return lines.join('\n')
@@ -347,7 +356,14 @@ export default function Payroll() {
         <PayrollPaidBar payDay={payDay} total={grand.total} period={donemMetni} />
       )}
 
-      <KademePrimCard from={period.from} to={period.to} onAdded={() => void reload()} />
+      <KademePrimCard from={period.from} to={period.to} onAdded={() => void reload()} onBekleyen={setBekleyen} />
+
+      {bekleyenToplam > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+          Henüz Maaş'a eklenmemiş <strong>{money(bekleyenToplam)}</strong> kademe primi var; yukarıdaki toplamlara dahil
+          değil. Ödemeden önce "Maaş'a ekle" de.
+        </div>
+      )}
 
       {loading && !data && <Spinner />}
 
@@ -393,20 +409,20 @@ export default function Payroll() {
                       </span>
                       {/* Avans hakedişi aştıysa fazlası kendiliğinden gelecek
                           döneme devretmiyor; elle takip edilmesi gerekiyor. */}
-                      {r.total < 0 && (
+                      {r.devir > 0 && (
                         <span className="mt-0.5 block text-xs text-red-700">
-                          Avans hakedişi {money(Math.abs(r.total))} aştı. Bu tutar gelecek haftaya
-                          kendiliğinden devretmez — sonraki dönemde elle avans olarak yaz.
+                          Avans hakedişi {money(r.devir)} aştı; bu hafta ödeme yok. Fazlayı aç ve
+                          "Sonraki haftaya devret" de.
                         </span>
                       )}
                     </span>
                     <span className="shrink-0 text-right">
                       <span
                         className={`block text-base font-bold tabular-nums ${
-                          r.total < 0 ? 'text-red-700' : 'text-stone-900'
+                          r.devir > 0 ? 'text-red-700' : 'text-stone-900'
                         }`}
                       >
-                        {money(r.total)}
+                        {money(r.odenecek)}
                       </span>
                       <span className="text-[11px] text-brand-700">
                         {isOpen ? 'gizle ▴' : 'aç ▾'}
@@ -416,6 +432,15 @@ export default function Payroll() {
 
                   {isOpen && (
                     <div className="mt-2 space-y-2">
+                      <KisiBordro
+                        row={r}
+                        phone={data?.employees.find((e) => e.id === r.id)?.phone ?? null}
+                        baslik={mode === 'haftalik' ? `${donemMetni} dönemi (${formatLong(payDay)} ödemesi)` : `${donemMetni} dönemi`}
+                        bonuses={(data?.bonuses ?? []).filter((b) => b.employee_id === r.id)}
+                        bekleyenKademe={bekleyen.get(r.id) ?? 0}
+                        devirTarihi={mode === 'haftalik' ? payDay : addDays(period.to, 1)}
+                        onChanged={reload}
+                      />
                       <EmployeeEntry
                         employeeId={r.id}
                         from={period.from}
@@ -512,7 +537,7 @@ export default function Payroll() {
                     <td className="num">
                       {r.advanceTotal === 0 ? '—' : `−${money(r.advanceTotal)}`}
                     </td>
-                    <td className="num">{money(r.total)}</td>
+                    <td className="num">{money(r.odenecek)}</td>
                     <td />
                   </tr>
                 ))}
@@ -549,7 +574,7 @@ export default function Payroll() {
                   <Fragment key={r.id}>
                     <tr className="group-row">
                       <td colSpan={5}>
-                        {r.name} — {money(r.total)}
+                        {r.name} — {money(r.odenecek)}
                       </td>
                     </tr>
                     {r.days.map((d) => (
@@ -580,6 +605,139 @@ export default function Payroll() {
         )}
       </PrintDoc>
     </>
+  )
+}
+
+/* -------------------------------------------------------- Kişi bordrosu */
+
+type BordroRow = {
+  id: string
+  name: string
+  wageMode: WageMode
+  days: DayLine[]
+  wageTotal: number
+  bonusTotal: number
+  advanceTotal: number
+  odenecek: number
+  devir: number
+}
+
+/** Çalışana gönderilecek düz metin döküm (emoji yok) */
+function bordroMetni(r: BordroRow, baslik: string, bonuses: EmployeeBonus[]) {
+  const worked = r.days.filter((d) => d.dayIndex !== null)
+  // Aynı ücretli günleri grupla: "3 gün × 1.000 ₺"
+  const byWage = new Map<number, number>()
+  for (const d of worked) byWage.set(d.wage, (byWage.get(d.wage) ?? 0) + 1)
+  const yevmiye = [...byWage.entries()].map(([w, n]) => `${n} gün × ${money(w)}`).join(' + ')
+  const lines = [`Mola Kahvesi — maaş dökümü`, `${r.name} · ${baslik}`, '']
+  lines.push(`Çalışılan gün: ${worked.length}`)
+  lines.push(`Yevmiye: ${money(r.wageTotal)}${yevmiye ? ` (${yevmiye})` : ''}`)
+  if (bonuses.length) {
+    lines.push(`Primler: ${money(r.bonusTotal)}`)
+    for (const b of [...bonuses].sort((a, b2) => a.work_date.localeCompare(b2.work_date)))
+      lines.push(`  ${formatDayMonth(b.work_date)}: ${money(Number(b.amount))}${b.note ? ` — ${b.note.replace(/ \(.*\)$/, '')}` : ''}`)
+  }
+  if (r.advanceTotal > 0) lines.push(`Avans: −${money(r.advanceTotal)}`)
+  lines.push('', `Ödenecek: ${money(r.odenecek)}`)
+  if (r.devir > 0) lines.push(`Sonraki haftaya devreden avans: ${money(r.devir)}`)
+  return lines.join('\n')
+}
+
+/** wa.me için numara: 0532… / 532… / +90… → 90532… */
+function waNumara(phone: string | null) {
+  if (!phone) return null
+  let d = phone.replace(/\D/g, '')
+  if (d.startsWith('0')) d = d.slice(1)
+  if (d.length === 10) d = `90${d}`
+  return d.length >= 11 ? d : null
+}
+
+function KisiBordro({
+  row,
+  phone,
+  baslik,
+  bonuses,
+  bekleyenKademe,
+  devirTarihi,
+  onChanged,
+}: {
+  row: BordroRow
+  phone: string | null
+  baslik: string
+  bonuses: EmployeeBonus[]
+  bekleyenKademe: number
+  devirTarihi: string
+  onChanged: () => void
+}) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const metin = bordroMetni(row, baslik, bonuses)
+  const wa = waNumara(phone)
+
+  async function devret() {
+    setBusy(true)
+    try {
+      const not = `Önceki dönemden devreden avans`
+      const { data: var_ } = await supabase
+        .from('employee_advances')
+        .select('id')
+        .eq('employee_id', row.id)
+        .eq('paid_date', devirTarihi)
+        .like('note', `${not}%`)
+      if (var_?.length) {
+        toast('Bu devir zaten yazılmış', 'info')
+        return
+      }
+      const { error } = await supabase
+        .from('employee_advances')
+        .insert({ employee_id: row.id, paid_date: devirTarihi, amount: row.devir, note: `${not} (${baslik})` })
+      if (error) throw error
+      toast(`${money(row.devir)} sonraki döneme avans olarak yazıldı`)
+      onChanged()
+    } catch (e) {
+      toast(errorMessage(e), 'info')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border border-stone-200 p-2.5">
+      {bekleyenKademe > 0 && (
+        <p className="text-xs text-amber-800">
+          Eklenmemiş kademe primi: <strong>{money(bekleyenKademe)}</strong> (yukarıdan "Maaş'a ekle")
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() =>
+            void navigator.clipboard
+              .writeText(metin)
+              .then(() => toast('Döküm kopyalandı'))
+              .catch(() => toast('Kopyalanamadı', 'info'))
+          }
+        >
+          Dökümü kopyala
+        </Button>
+        {wa && (
+          <a
+            href={`https://wa.me/${wa}?text=${encodeURIComponent(metin)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-9 items-center rounded-xl bg-[#047857] px-3 py-2 text-xs font-medium text-white active:scale-[0.98]"
+          >
+            WhatsApp'tan gönder
+          </a>
+        )}
+        {row.devir > 0 && (
+          <Button size="sm" onClick={() => void devret()} disabled={busy}>
+            Sonraki haftaya devret ({money(row.devir)})
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
 
