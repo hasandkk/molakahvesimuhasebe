@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatLong, nowIstanbul, today } from '../lib/date'
 import { money, qty } from '../lib/format'
-import { byProduct, fetchPosSales, PosError, titleCase, totals, type PosResult } from '../lib/benimpos'
-import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from '../lib/ciroEkip'
+import { byProduct, fetchPosSales, PosError, totals, type PosResult } from '../lib/benimpos'
+import { adetPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipVardiya } from '../lib/ciroEkip'
 import { fetchShifts } from '../lib/gunSonu'
 import { useOnRefresh } from '../lib/refresh'
 import { useToast } from '../components/toast'
@@ -106,7 +106,26 @@ export default function Revenue() {
     [sales, shifts, pencere, isToday, date, data],
   )
   const products = useMemo(() => byProduct(sales), [sales])
-  const top = teams[0]?.revenue ?? 0
+  const top = Math.max(0, ...teams.map((t) => t.revenue))
+  // Ürün başına kim kaç tane sattı — vardiya ekibine göre; sıra tek kişilik
+  // vardiyada adet ×1,4 sayılarak (ödül kıyası), gösterilen adet gerçek
+  const urunEkip = useMemo(() => {
+    const active = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end)
+    const m = new Map<string, Map<string, { names: string[]; adet: number }>>()
+    for (const s of sales) {
+      if (s.cancelled) continue
+      const e = satisEkibi(s, active)
+      const k = e.names.join(' + ')
+      for (const l of s.lines) {
+        const pm = m.get(l.name) ?? new Map()
+        const row = pm.get(k) ?? { names: e.names, adet: 0 }
+        row.adet += l.quantity
+        pm.set(k, row)
+        m.set(l.name, pm)
+      }
+    }
+    return m
+  }, [sales, shifts])
 
   async function copyRanking() {
     const simdi = isToday ? { date, time: `${nowHHMM()}:00` } : undefined
@@ -213,6 +232,7 @@ export default function Revenue() {
                 ) : undefined
               }
             >
+              <p className="mb-2 text-xs text-stone-500">Sırada tek kişilik vardiyanın cirosu ×1,5 sayılır; yazan rakamlar gerçek.</p>
               {teams.length === 0 ? (
                 <Empty>Bu aralıkta satış ve vardiya yok.</Empty>
               ) : (
@@ -255,9 +275,13 @@ export default function Revenue() {
               {products.length === 0 ? (
                 <Empty>Bu aralıkta ürün satışı yok.</Empty>
               ) : (
+                <>
+                <p className="mb-2 text-xs text-stone-500">Kim kaç tane sattı vardiya ekibine göre; sırada tek kişilik vardiyanın adedi ×1,4 sayılır.</p>
                 <ul className="divide-y divide-stone-100">
                   {products.map((p) => {
-                    const leaders = [...p.byStaff.entries()].sort((a, b) => b[1] - a[1])
+                    const leaders = [...(urunEkip.get(p.name)?.values() ?? [])]
+                      .sort((a, b) => adetPuani(b.adet, b.names.length) - adetPuani(a.adet, a.names.length))
+                      .map((x) => [x.names.join(' + '), x.adet] as const)
                     return (
                       <li key={p.name} className="py-2.5">
                         <div className="flex items-baseline justify-between gap-3">
@@ -270,7 +294,7 @@ export default function Revenue() {
                           {leaders.map(([name, n], i) => (
                             <span key={name}>
                               {i > 0 && ' · '}
-                              {titleCase(name)} {qty(n)}
+                              {name} {qty(n)}
                             </span>
                           ))}
                         </p>
@@ -278,6 +302,7 @@ export default function Revenue() {
                     )
                   })}
                 </ul>
+                </>
               )}
             </Card>
           )}

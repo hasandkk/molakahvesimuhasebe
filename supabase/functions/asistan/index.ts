@@ -1,9 +1,9 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { BenimposError, listSales, validateRange } from './benimpos.ts'
-import { summarize } from './ozet.ts'
+import { gramsInName, summarize } from './ozet.ts'
 import { generate } from './gemini.ts'
-import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipVardiya } from './ekip.ts'
+import { adetPuani, ciroPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipVardiya } from './ekip.ts'
 import { kurallarMetni, primHesapla, tabloFor } from './prim.ts'
 
 /**
@@ -160,6 +160,37 @@ function kademePrimleri(
     })
 }
 
+/**
+ * Ekip (vardiya) bazında ciro ve gramaj adetleri, sıralama puanlarıyla.
+ * Tek kişilik ekipte sıralama puanı ciro ×1,5, adet ×1,4 (rakam değişmez).
+ */
+function ekipAdetleri(sales: Parameters<typeof ekipSiralamasi>[0] & { lines?: { name: string; quantity: number }[] }[], shifts: EkipVardiya[]) {
+  const active = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end)
+  const m = new Map<string, { ekip: string; kisi_sayisi: number; ciro: number; gramaj_adetleri: Record<string, number> }>()
+  for (const s of sales as any[]) {
+    if (s.cancelled) continue
+    const e = satisEkibi(s, active)
+    const k = e.names.join(' + ')
+    const row = m.get(k) ?? { ekip: k, kisi_sayisi: e.names.length, ciro: 0, gramaj_adetleri: {} }
+    row.ciro += s.amount
+    for (const l of s.lines ?? []) {
+      for (const g of gramsInName(l.name)) {
+        const lab = g >= 1000 && g % 1000 === 0 ? `${g / 1000}kg` : `${g}g`
+        row.gramaj_adetleri[lab] = (row.gramaj_adetleri[lab] ?? 0) + l.quantity
+      }
+    }
+    m.set(k, row)
+  }
+  return [...m.values()]
+    .map((r) => ({
+      ...r,
+      ciro: Math.round(r.ciro),
+      ciro_siralama_puani: Math.round(ciroPuani(r.ciro, r.kisi_sayisi)),
+      adet_siralama_puanlari: Object.fromEntries(Object.entries(r.gramaj_adetleri).map(([g, n]) => [g, Math.round(adetPuani(n, r.kisi_sayisi) * 10) / 10])),
+    }))
+    .sort((a, b) => b.ciro_siralama_puani - a.ciro_siralama_puani)
+}
+
 /** Sahibinin önceki düzeltmeleri (beğenmediği cevaplar) — asistan bunlardan öğrenir */
 async function duzeltmeler(db: Ctx['db']): Promise<string> {
   const { data } = await db
@@ -199,6 +230,7 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
         // Hazır metin: vardiya ekipleri birlikte, satışı olmayan vardiyalar 0 ₺
         ciro_siralamasi_metni: ekipSiralamaMetni(ekipler, donemEtiketi(range, simdi)),
         kademe_primleri: kademePrimleri(result.sales, vardiyalar, range, simdi),
+        ekipler: ekipAdetleri(result.sales, vardiyalar),
         ...summarize(result.sales, { includeSales: Boolean(args.satis_detayi) }),
       }
     }
@@ -237,7 +269,7 @@ function systemPrompt(ekler = '') {
 
 Kurallar:
 - Rakamları ASLA tahmin etme; her ciro/satış/prim sorusunda satis_ozeti aracını çağır, sadece dönen sayıları kullan.
-- Ürün adları BenimPOS'tan büyük harfle gelir ("MOLA KAHVESİ-250G"). Gramaj sorularında çalışanların gramaj_adetleri alanını kullan; paketler orada zaten ayrıştırılmış.
+- Ürün adları BenimPOS'tan büyük harfle gelir ("MOLA KAHVESİ-250G"). Gramaj sorularında ekipler (vardiya ekibi) alanındaki gramaj_adetleri'ni kullan; paketler orada zaten ayrıştırılmış.
 - Çalışan adları BenimPOS'ta büyük harf (DUYGU); vardiya kayıtlarında normal yazılır (Duygu) — aynı kişi say.
 - Satış kaydında stand bilgisi yok. Stand sorulursa vardiyalar aracıyla kişinin o saatte hangi standda olduğunu bul ve öyle hesapla; bunu yaptığını kısaca belirt.
 - Prim sorularında sahibinin söylediği kuralı veriye uygula, kimin hak ettiğini ve neden hak ettiğini rakamla göster.
@@ -251,6 +283,8 @@ CİRO SIRALAMASI — "ciro sıralaması", "kim ne kadar sattı", "sıralama" gib
 - Vardiyası başlamış ama henüz satışı olmayanlar 0 ₺ ile listelenmiş.
 - Toplam ciro satırı bilerek yok; toplam ekleme.
 Metne yıldız, emoji, açıklama ekleme; satır silme ya da birleştirme. Kullanıcı ayrıca bir şey sorduysa (ör. prim), metinden sonra boş satır bırakıp kısa ekle.
+
+SIRALAMA VE ÖDÜL KURALI (sahibinin isteği): Kişileri/ekipleri sıralarken ya da "en çok satan" ödülünü belirlerken vardiya ekibini birim al. Tek kişilik vardiyanın cirosu sıralamada 1,5 ile, adet ödüllerinde (en çok 250 g, 1 kg satan gibi) adedi 1,4 ile çarpılarak kıyaslanır; ama cevapta GERÇEK rakamları yaz, çarpılmış puanı yazma. Bunun için satis_ozeti aracının ekipler alanını kullan (ciro_siralama_puani ve adet_siralama_puanlari hazır); ciro_siralamasi_metni zaten bu kuralla sıralı. Örnek: tek kişi 1.000 ₺, iki kişi 1.300 ₺ ise tek kişi önde (1.000 × 1,5 = 1.500).
 
 KADEME PRİMİ SİSTEMİ (sahibinin uyguladığı prim; maaşa eklenir):
 ${kurallarMetni()}

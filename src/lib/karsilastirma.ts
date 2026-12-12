@@ -1,5 +1,5 @@
 import { addDays, addMonths, endOfMonth, startOfMonth, startOfWeek } from './date'
-import { satisEkibi, titleCase, type EkipVardiya } from './ciroEkip'
+import { ciroPuani, satisEkibi, titleCase, type EkipVardiya } from './ciroEkip'
 import { primHesapla, tabloFor } from './prim'
 import type { PosSale } from './benimpos'
 
@@ -115,7 +115,15 @@ export { GUNLER, weekdayIndex }
 
 /* ------------------------------------------------ Çalışan performansı */
 
-export type KisiPerf = { name: string; ciro: number; satis: number; vardiya: number; ortVardiya: number | null }
+export type KisiPerf = {
+  name: string
+  ciro: number
+  satis: number
+  vardiya: number
+  ortVardiya: number | null
+  /** Sıralama puanı: ekibin tüm cirosu, tek kişilik vardiyada ×1,5 */
+  puan: number
+}
 
 /**
  * Haftalık kişi performansı. Birlikte çalışan ekibin satışı kişilere eşit
@@ -126,7 +134,7 @@ export function kisiPerformansi(rows: Kayit[], shifts: EkipVardiya[], d: Dilim):
   const map = new Map<string, KisiPerf>()
   const get = (name: string) => {
     const k = name.toLocaleLowerCase('tr')
-    const row = map.get(k) ?? { name, ciro: 0, satis: 0, vardiya: 0, ortVardiya: null }
+    const row = map.get(k) ?? { name, ciro: 0, satis: 0, vardiya: 0, ortVardiya: null, puan: 0 }
     map.set(k, row)
     return row
   }
@@ -138,6 +146,7 @@ export function kisiPerformansi(rows: Kayit[], shifts: EkipVardiya[], d: Dilim):
       const row = get(n)
       row.ciro += s.amount / names.length
       row.satis += 1 / names.length
+      row.puan += ciroPuani(s.amount, names.length)
     }
   }
   for (const v of active) {
@@ -146,7 +155,8 @@ export function kisiPerformansi(rows: Kayit[], shifts: EkipVardiya[], d: Dilim):
     get(titleCase(v.name)).vardiya += 1
   }
   for (const r of map.values()) r.ortVardiya = r.vardiya ? r.ciro / r.vardiya : null
-  return [...map.values()].filter((r) => r.ciro > 0 || r.vardiya > 0).sort((a, b) => b.ciro - a.ciro)
+  // Sıra: ekip cirosu, tek kişilik vardiyada ×1,5 (gösterilen ciro payı değişmez)
+  return [...map.values()].filter((r) => r.ciro > 0 || r.vardiya > 0).sort((a, b) => b.puan - a.puan)
 }
 
 /* ------------------------------------------------ Prim önerileri */

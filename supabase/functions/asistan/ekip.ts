@@ -32,6 +32,17 @@ export type EkipSatir = { names: string[]; stand: string | null; revenue: number
 /** Satıcının kendi vardiyasını bulurken başa/sona tanınan pay (dakika) */
 const PAY = 30
 
+/**
+ * Sıralama katsayıları: tek kişilik vardiya iki kişilik ekiple adil
+ * kıyaslansın diye SIRALAMADA tek kişinin cirosu 1,5, adet ödüllerinde
+ * (en çok 250 gr satan gibi) adedi 1,4 ile çarpılır. Ekranda ve metinde
+ * gerçek rakam yazar; yalnız sıra değişir.
+ */
+export const TEK_KISI_CIRO_KATSAYI = 1.5
+export const TEK_KISI_ADET_KATSAYI = 1.4
+export const ciroPuani = (ciro: number, kisi: number) => (kisi === 1 ? ciro * TEK_KISI_CIRO_KATSAYI : ciro)
+export const adetPuani = (adet: number, kisi: number) => (kisi === 1 ? adet * TEK_KISI_ADET_KATSAYI : adet)
+
 // Sık çağrılır (her satış × vardiya); sonuçlar önbellekte tutulur
 const normCache = new Map<string, string>()
 const norm = (s: string) => {
@@ -189,7 +200,12 @@ export function ekipSiralamasi(sales: EkipSatis[], vardiyalar: EkipVardiya[], pe
     }
   }
 
-  return [...rows.values()].sort((a, b) => b.revenue - a.revenue || a.names.join().localeCompare(b.names.join(), 'tr'))
+  // Sıra: tek kişilik vardiyanın cirosu ×1,5 sayılır (rakam değişmez)
+  return [...rows.values()].sort(
+    (a, b) =>
+      ciroPuani(b.revenue, b.names.length) - ciroPuani(a.revenue, a.names.length) ||
+      a.names.join().localeCompare(b.names.join(), 'tr'),
+  )
 }
 
 const tl = (n: number) =>

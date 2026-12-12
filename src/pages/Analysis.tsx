@@ -337,7 +337,7 @@ function Calisanlar({ data }: { data: Data }) {
         }
       >
         <p className="mb-2 text-xs text-stone-500">
-          Birlikte çalışılan vardiyalarda ciro kişilere eşit bölünür. Adil kıyas için "vardiya başı" ortalamaya bak; ok, önceki haftaya göre değişim.
+          Birlikte çalışılan vardiyalarda ciro kişilere eşit bölünür. Sıra, ekip cirosuna göre ve tek kişilik vardiyada ×1,5 sayılarak yapılır. Ok, vardiya başı ortalamanın önceki haftaya göre değişimi.
         </p>
         {list.length === 0 ? (
           <Empty>Bu hafta için satış ya da vardiya yok.</Empty>
