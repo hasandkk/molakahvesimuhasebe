@@ -65,31 +65,31 @@ function sameName(pos: string, emp: string) {
 
 const key = (names: string[]) => names.map(norm).sort().join('|')
 
+/** Bir satış kime yazılır: satış anında o standda vardiyada olan herkes (ekip) ve stand */
+export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string[]; stand: string | null } {
+  const t = mins(s.time)
+  // Satıcının o anki vardiyası (önce tam saat, sonra yarım saat payla, sonra o günkü herhangi biri)
+  const own = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end && sameName(s.staffName, v.name))
+  const exact = own.find((v) => covers(v, s.date, t))
+  const mine = exact ?? own.find((v) => covers(v, s.date, t, PAY)) ?? own.find((v) => v.date === s.date)
+  if (!mine) return { names: [titleCase(s.staffName)], stand: null }
+  const ok = (v: EkipVardiya) => v.kind === 'vardiya' && v.start && v.end && v.stand === mine.stand
+  // Vardiya saatindeyse o an standda olan herkes; vardiyası dışında girdiyse
+  // (erken açma, geç kapatma) kendi vardiyasındaki arkadaşları
+  const team = exact
+    ? shifts.filter((v) => ok(v) && covers(v, s.date, t))
+    : shifts.filter((v) => ok(v) && v.date === mine.date && v.start === mine.start && v.end === mine.end)
+  const names = [...new Set([mine.name, ...team.map((v) => v.name)].map(titleCase))]
+  return { names: names.sort((a, b) => a.localeCompare(b, 'tr')), stand: mine.stand }
+}
+
 export function ekipSiralamasi(sales: EkipSatis[], vardiyalar: EkipVardiya[], pencere: EkipPencere, simdi?: { date: string; time: string }) {
   const shifts = vardiyalar.filter((v) => v.kind === 'vardiya' && v.start && v.end)
   const rows = new Map<string, EkipSatir>()
 
   for (const s of sales) {
     if (s.cancelled) continue
-    const t = mins(s.time)
-    // Satıcının o anki vardiyası (önce tam saat, sonra yarım saat payla, sonra o günkü herhangi biri)
-    const own = shifts.filter((v) => sameName(s.staffName, v.name))
-    const exact = own.find((v) => covers(v, s.date, t))
-    const mine = exact ?? own.find((v) => covers(v, s.date, t, PAY)) ?? own.find((v) => v.date === s.date)
-    let names: string[]
-    let stand: string | null = null
-    if (mine) {
-      stand = mine.stand
-      // Vardiya saatindeyse o an standda olan herkes; vardiyası dışında girdiyse
-      // (erken açma, geç kapatma) kendi vardiyasındaki arkadaşları
-      const team = exact
-        ? shifts.filter((v) => v.stand === mine.stand && covers(v, s.date, t))
-        : shifts.filter((v) => v.stand === mine.stand && v.date === mine.date && v.start === mine.start && v.end === mine.end)
-      names = [...new Set([mine.name, ...team.map((v) => v.name)].map(titleCase))]
-    } else {
-      names = [titleCase(s.staffName)]
-    }
-    names.sort((a, b) => a.localeCompare(b, 'tr'))
+    const { names, stand } = satisEkibi(s, shifts)
     const k = key(names)
     const row = rows.get(k) ?? { names, stand, revenue: 0, sales: 0 }
     row.revenue += s.amount

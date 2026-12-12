@@ -8,6 +8,7 @@ import { buildShiftMessage, groupByStand, groupLabel } from '../lib/shiftMessage
 import type { Employee, ShiftAssignment, Stand } from '../lib/types'
 import { useToast } from '../components/toast'
 import { PaymentReminders } from '../components/PaymentReminders'
+import { GunSonuCard } from '../components/GunSonuCard'
 import { StandName, Button, Card, Empty, ErrorBox, Spinner, Stat } from '../components/ui'
 
 type Data = {
@@ -101,6 +102,8 @@ export default function Dashboard() {
       </Link>
 
       <PaymentReminders />
+
+      <GunSonuCard />
 
       {data && (
         <>

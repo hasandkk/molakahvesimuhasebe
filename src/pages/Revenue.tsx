@@ -3,7 +3,7 @@ import { formatLong, today } from '../lib/date'
 import { money, qty } from '../lib/format'
 import { byProduct, fetchPosSales, PosError, titleCase, totals, type PosResult } from '../lib/benimpos'
 import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from '../lib/ciroEkip'
-import { supabase } from '../lib/supabase'
+import { fetchShifts } from '../lib/gunSonu'
 import { useToast } from '../components/toast'
 import { Avatar, Button, Card, DateNav, Empty, ErrorBox, Spinner, Stat, Tabs, TimeInput } from '../components/ui'
 
@@ -22,36 +22,6 @@ const PRESETS: Record<Exclude<Preset, 'ozel'>, [string, string]> = {
 }
 
 const REFRESH_MS = 60_000
-
-/** Seçilen gün (ve gece yarısını geçen vardiyalar için önceki gün) vardiyaları */
-async function fetchShifts(date: string): Promise<EkipVardiya[]> {
-  const d = new Date(`${date}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - 1)
-  const { data, error } = await supabase
-    .from('shift_assignments')
-    .select('work_date, kind, start_time, end_time, employees(full_name), stands(name)')
-    .gte('work_date', d.toISOString().slice(0, 10))
-    .lte('work_date', date)
-  if (error) throw new PosError(`Vardiyalar alınamadı: ${error.message}`)
-  return (data ?? []).map((r) => {
-    const row = r as unknown as {
-      work_date: string
-      kind: string
-      start_time: string | null
-      end_time: string | null
-      employees: { full_name: string } | null
-      stands: { name: string } | null
-    }
-    return {
-      date: row.work_date,
-      kind: row.kind,
-      start: row.start_time,
-      end: row.end_time,
-      name: row.employees?.full_name ?? '?',
-      stand: row.stands?.name ?? '?',
-    }
-  })
-}
 
 function nowHHMM() {
   const d = new Date()
