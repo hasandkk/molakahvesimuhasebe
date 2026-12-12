@@ -9,14 +9,18 @@ import type { PosSale } from './benimpos'
 
 export type Dilim = { from: string; to: string; untilTime?: string }
 
-/** Satışları gün ve standa yay: date -> stand -> ciro */
-export function gunStandCiro(sales: PosSale[], shifts: EkipVardiya[]) {
+/** Her satış bir kez ekibe ve standa atanır; bütün hesaplar bunun üzerinden */
+export type Kayit = { date: string; time: string; amount: number; stand: string; names: string[]; lines: PosSale['lines'] }
+
+export function gunStandCiro(sales: PosSale[], shifts: EkipVardiya[]): Kayit[] {
   const active = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end)
   return sales
     .filter((s) => !s.cancelled)
-    .map((s) => ({ date: s.date, time: s.time, amount: s.amount, stand: satisEkibi(s, active).stand ?? 'Stand belirsiz' }))
+    .map((s) => {
+      const e = satisEkibi(s, active)
+      return { date: s.date, time: s.time, amount: s.amount, stand: e.stand ?? 'Stand belirsiz', names: e.names, lines: s.lines }
+    })
 }
-export type Kayit = ReturnType<typeof gunStandCiro>[number]
 
 /** Dilimdeki toplam; son gün untilTime'a kadar */
 export function toplam(rows: Kayit[], d: Dilim, stand?: string) {
@@ -116,7 +120,7 @@ export type KisiPerf = { name: string; ciro: number; satis: number; vardiya: num
  * Haftalık kişi performansı. Birlikte çalışan ekibin satışı kişilere eşit
  * bölünür (ciro payı); adil kıyas için vardiya başına ortalama da verilir.
  */
-export function kisiPerformansi(sales: PosSale[], shifts: EkipVardiya[], d: Dilim): KisiPerf[] {
+export function kisiPerformansi(rows: Kayit[], shifts: EkipVardiya[], d: Dilim): KisiPerf[] {
   const active = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end)
   const map = new Map<string, KisiPerf>()
   const get = (name: string) => {
@@ -125,10 +129,10 @@ export function kisiPerformansi(sales: PosSale[], shifts: EkipVardiya[], d: Dili
     map.set(k, row)
     return row
   }
-  for (const s of sales) {
-    if (s.cancelled || s.date < d.from || s.date > d.to) continue
+  for (const s of rows) {
+    if (s.date < d.from || s.date > d.to) continue
     if (d.untilTime && s.date === d.to && s.time > d.untilTime) continue
-    const { names } = satisEkibi(s, active)
+    const names = s.names
     for (const n of names) {
       const row = get(n)
       row.ciro += s.amount / names.length
@@ -148,7 +152,8 @@ export function kisiPerformansi(sales: PosSale[], shifts: EkipVardiya[], d: Dili
 
 export type Oneri = { baslik: string; neden: string; prim: string }
 
-const tl0 = (n: number) => `${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(Math.round(n))} ₺`
+const TL = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
+const tl0 = (n: number) => `${TL.format(Math.round(n))} ₺`
 
 function gramsInName(name: string): number[] {
   const out: number[] = []
@@ -166,12 +171,12 @@ function gramsInName(name: string): number[] {
  * Son 8 haftanın verisinden kural tabanlı prim önerileri. Her öneri
  * rakamla gerekçelendirilir; tutarlar başlangıç önerisidir.
  */
-export function primOnerileri(sales: PosSale[], shifts: EkipVardiya[], today: string): Oneri[] {
+export function primOnerileri(all: Kayit[], shifts: EkipVardiya[], today: string): Oneri[] {
   const from = addDays(today, -56)
-  const live = sales.filter((s) => !s.cancelled && s.date >= from && s.date < today)
+  const live = all.filter((s) => s.date >= from && s.date < today)
   if (live.length < 20) return []
   const out: Oneri[] = []
-  const rows = gunStandCiro(live, shifts)
+  const rows = live
   const gunSayisi = new Set(live.map((s) => s.date)).size || 1
 
   // 1) En zayıf saat dilimi (2 saatlik, 08–22 arası)

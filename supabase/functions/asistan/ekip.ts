@@ -30,7 +30,16 @@ export type EkipSatir = { names: string[]; stand: string | null; revenue: number
 /** Satıcının kendi vardiyasını bulurken başa/sona tanınan pay (dakika) */
 const PAY = 30
 
-const norm = (s: string) => s.toLocaleLowerCase('tr').trim().replace(/\s+/g, ' ')
+// Sık çağrılır (her satış × vardiya); sonuçlar önbellekte tutulur
+const normCache = new Map<string, string>()
+const norm = (s: string) => {
+  let v = normCache.get(s)
+  if (v === undefined) {
+    v = s.toLocaleLowerCase('tr').trim().replace(/\s+/g, ' ')
+    normCache.set(s, v)
+  }
+  return v
+}
 const first = (s: string) => norm(s).split(' ')[0]
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 
@@ -43,10 +52,33 @@ export function titleCase(name: string) {
     .join('')
 }
 
+const prevCache = new Map<string, string>()
 function prevDay(date: string) {
-  const d = new Date(`${date}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - 1)
-  return d.toISOString().slice(0, 10)
+  let v = prevCache.get(date)
+  if (v === undefined) {
+    const d = new Date(`${date}T12:00:00Z`)
+    d.setUTCDate(d.getUTCDate() - 1)
+    v = d.toISOString().slice(0, 10)
+    prevCache.set(date, v)
+  }
+  return v
+}
+
+/** Vardiyaları güne göre grupla (aynı dizi için bir kez) */
+const dayIndex = new WeakMap<EkipVardiya[], Map<string, EkipVardiya[]>>()
+function byDay(shifts: EkipVardiya[]) {
+  let idx = dayIndex.get(shifts)
+  if (!idx) {
+    idx = new Map()
+    for (const v of shifts) {
+      if (v.kind !== 'vardiya' || !v.start || !v.end) continue
+      const list = idx.get(v.date)
+      if (list) list.push(v)
+      else idx.set(v.date, [v])
+    }
+    dayIndex.set(shifts, idx)
+  }
+  return idx
 }
 
 /** Vardiya, verilen gün ve dakikayı kapsıyor mu (gece yarısını geçen vardiyalar dahil) */
@@ -69,17 +101,20 @@ const key = (names: string[]) => names.map(norm).sort().join('|')
 /** Bir satış kime yazılır: satış anında o standda vardiyada olan herkes (ekip) ve stand */
 export function satisEkibi(s: EkipSatis, shifts: EkipVardiya[]): { names: string[]; stand: string | null } {
   const t = mins(s.time)
+  // Yalnız o günün ve (gece yarısını geçen vardiyalar için) bir önceki günün vardiyaları
+  const idx = byDay(shifts)
+  const near = [...(idx.get(s.date) ?? []), ...(idx.get(prevDay(s.date)) ?? [])]
   // Satıcının o anki vardiyası (önce tam saat, sonra yarım saat payla, sonra o günkü herhangi biri)
-  const own = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end && sameName(s.staffName, v.name))
+  const own = near.filter((v) => sameName(s.staffName, v.name))
   const exact = own.find((v) => covers(v, s.date, t))
   const mine = exact ?? own.find((v) => covers(v, s.date, t, PAY)) ?? own.find((v) => v.date === s.date)
   if (!mine) return { names: [titleCase(s.staffName)], stand: null }
-  const ok = (v: EkipVardiya) => v.kind === 'vardiya' && v.start && v.end && v.stand === mine.stand
+  const ok = (v: EkipVardiya) => v.stand === mine.stand
   // Vardiya saatindeyse o an standda olan herkes; vardiyası dışında girdiyse
   // (erken açma, geç kapatma) kendi vardiyasındaki arkadaşları
   const team = exact
-    ? shifts.filter((v) => ok(v) && covers(v, s.date, t))
-    : shifts.filter((v) => ok(v) && v.date === mine.date && v.start === mine.start && v.end === mine.end)
+    ? near.filter((v) => ok(v) && covers(v, s.date, t))
+    : near.filter((v) => ok(v) && v.date === mine.date && v.start === mine.start && v.end === mine.end)
   const names = [...new Set([mine.name, ...team.map((v) => v.name)].map(titleCase))]
   return { names: names.sort((a, b) => a.localeCompare(b, 'tr')), stand: mine.stand }
 }

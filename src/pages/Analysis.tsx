@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { addDays, formatDayMonth, today } from '../lib/date'
 import { money } from '../lib/format'
 import { useQuery } from '../lib/useQuery'
-import { fetchPosSales, type PosSale } from '../lib/benimpos'
+import { fetchPosSales } from '../lib/benimpos'
 import { fetchShiftsRange } from '../lib/gunSonu'
 import type { EkipVardiya } from '../lib/ciroEkip'
 import {
@@ -28,9 +28,22 @@ import { Avatar, Button, Card, Empty, ErrorBox, Spinner, StandName, Tabs } from 
  * (son ~2 ay) ve vardiya kayıtlarından.
  */
 
-type Data = { sales: PosSale[]; shifts: EkipVardiya[]; rows: Kayit[]; day: string; nowTime: string }
+type Data = { shifts: EkipVardiya[]; rows: Kayit[]; day: string; nowTime: string; analiz: ReturnType<typeof gunAnalizi> }
+
+const oneriCache = new WeakMap<Data, ReturnType<typeof primOnerileri>>()
+
+// 2 aylık veri büyük: ekrana her dönüşte yeniden çekmemek için 5 dk bellekte tutulur
+let cache: { at: number; data: Data } | null = null
+const CACHE_MS = 5 * 60_000
 
 async function load(): Promise<Data> {
+  if (cache && Date.now() - cache.at < CACHE_MS && cache.data.day === today()) return cache.data
+  const data = await fetchData()
+  cache = { at: Date.now(), data }
+  return data
+}
+
+async function fetchData(): Promise<Data> {
   const day = today()
   const range = yuklemeAraligi(day)
   const [pos, shifts] = await Promise.all([
@@ -39,12 +52,15 @@ async function load(): Promise<Data> {
   ])
   const d = new Date()
   const nowTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:00`
-  return { sales: pos.sales, shifts, rows: gunStandCiro(pos.sales, shifts), day, nowTime }
+  const rows = gunStandCiro(pos.sales, shifts)
+  // Sekme değiştirirken yeniden hesaplanmasın diye bir kez
+  return { shifts, rows, day, nowTime, analiz: gunAnalizi(rows, day) }
 }
 
 const KISA = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
 
-const tl0 = (n: number) => `${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(Math.round(n))} ₺`
+const TL = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
+const tl0 = (n: number) => `${TL.format(Math.round(n))} ₺`
 
 function Change({ value }: { value: number | null }) {
   if (value === null) return <span className="text-xs text-stone-400">—</span>
@@ -92,11 +108,15 @@ export default function Analysis() {
 function Karsilastirma({ data }: { data: Data }) {
   const [donem, setDonem] = useState<'hafta' | 'ay'>('hafta')
   const d = donem === 'hafta' ? haftaDilimleri(data.day, data.nowTime) : ayDilimleri(data.day, data.nowTime)
-  const bu = toplam(data.rows, d.bu)
-  const once = toplam(data.rows, d.once)
-  const ch = degisim(bu, once)
-  const stands = [...new Set(data.rows.map((r) => r.stand))].sort((a, b) => a.localeCompare(b, 'tr'))
-  const analiz = useMemo(() => gunAnalizi(data.rows, data.day), [data])
+  const { bu, once, ch, stands } = useMemo(() => {
+    const bu = toplam(data.rows, d.bu)
+    const once = toplam(data.rows, d.once)
+    const stands = [...new Set(data.rows.map((r) => r.stand))]
+      .sort((a, b) => a.localeCompare(b, 'tr'))
+      .map((s) => ({ s, a: toplam(data.rows, d.bu, s), b: toplam(data.rows, d.once, s) }))
+    return { bu, once, ch: degisim(bu, once), stands }
+  }, [data, donem])
+  const analiz = data.analiz
 
   return (
     <>
@@ -139,9 +159,7 @@ function Karsilastirma({ data }: { data: Data }) {
           <Empty>Satış yok.</Empty>
         ) : (
           <ul className="divide-y divide-stone-100">
-            {stands.map((s) => {
-              const a = toplam(data.rows, d.bu, s)
-              const b = toplam(data.rows, d.once, s)
+            {stands.map(({ s, a, b }) => {
               return (
                 <li key={s} className="flex items-center gap-2 py-2 text-sm">
                   <span className="min-w-0 flex-1 truncate">
@@ -266,8 +284,8 @@ function Calisanlar({ data }: { data: Data }) {
     hafta === 0 ? base.bu : { from: addDays(base.bu.from, -7 * hafta), to: addDays(base.bu.from, -7 * hafta + 6) }
   const onceki: Dilim =
     hafta === 0 ? base.once : { from: addDays(sec.from, -7), to: addDays(sec.from, -1) }
-  const list = useMemo(() => kisiPerformansi(data.sales, data.shifts, sec), [data, sec.from, sec.to])
-  const prev = useMemo(() => new Map(kisiPerformansi(data.sales, data.shifts, onceki).map((p) => [p.name.toLocaleLowerCase('tr'), p])), [data, onceki.from, onceki.to])
+  const list = useMemo(() => kisiPerformansi(data.rows, data.shifts, sec), [data, sec.from, sec.to])
+  const prev = useMemo(() => new Map(kisiPerformansi(data.rows, data.shifts, onceki).map((p) => [p.name.toLocaleLowerCase('tr'), p])), [data, onceki.from, onceki.to])
   const maxHafta = 7 // ~2 ay veri
   const label = hafta === 0 ? 'Bu hafta' : hafta === 1 ? 'Geçen hafta' : `${hafta} hafta önce`
 
@@ -351,7 +369,7 @@ function Calisanlar({ data }: { data: Data }) {
 
 function Oneriler({ data }: { data: Data }) {
   const toast = useToast()
-  const list = useMemo(() => primOnerileri(data.sales, data.shifts, data.day), [data])
+  const list = useMemo(() => oneriCache.get(data) ?? oneriCache.set(data, primOnerileri(data.rows, data.shifts, data.day)).get(data)!, [data])
 
   async function copy() {
     const lines = ['Prim önerileri', '']
