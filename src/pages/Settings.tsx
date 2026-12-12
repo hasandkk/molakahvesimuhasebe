@@ -764,6 +764,7 @@ const TABLE_LABELS: Record<string, string> = {
   expenses: 'Harcamalar (eski)',
   recurring_payments: 'Düzenli ödemeler',
   payments: 'Harcama / ödeme kayıtları',
+  revenue_targets: 'Ciro hedefleri',
   daily_revenues: 'Günlük ciro (eski)',
   cash_movements: 'Kasa hareketleri (eski)',
   cash_counts: 'Kasa sayımları (eski)',

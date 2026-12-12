@@ -35,6 +35,7 @@ function usePrefetchPages() {
       void import('../pages/Reports')
       void import('../pages/Settings')
       void import('../pages/Revenue')
+      void import('../pages/Analysis')
       void import('../pages/Assistant')
     }
     const idle = window.requestIdleCallback
@@ -77,6 +78,7 @@ const PRIMARY_NAV = [
 ]
 
 const MORE_NAV = [
+  { to: '/karsilastirma', label: 'Analiz', hint: 'Karşılaştırma, çalışan performansı, prim önerileri', Icon: IconReports, end: false },
   { to: '/ekip', label: 'Ekip', hint: 'Çalışanlar, standlara göre', Icon: IconTeam, end: false },
   { to: '/maas', label: 'Maaş', hint: 'Haftalık maaş, prim, avans', Icon: IconPayroll, end: false },
   { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },

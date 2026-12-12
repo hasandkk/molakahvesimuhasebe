@@ -5,6 +5,9 @@ import { byProduct, fetchPosSales, PosError, titleCase, totals, type PosResult }
 import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from '../lib/ciroEkip'
 import { fetchShifts } from '../lib/gunSonu'
 import { useToast } from '../components/toast'
+import { HedefBar, HedefCard } from '../components/HedefCard'
+import { yuzde } from '../lib/hedef'
+import { Link } from 'react-router-dom'
 import { Avatar, Button, Card, DateNav, Empty, ErrorBox, Spinner, Stat, Tabs, TimeInput } from '../components/ui'
 
 /**
@@ -36,6 +39,7 @@ export default function Revenue() {
   const [end, setEnd] = useState('18:00')
   const [data, setData] = useState<PosResult | null>(null)
   const [shifts, setShifts] = useState<EkipVardiya[]>([])
+  const [ekipHedef, setEkipHedef] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<PosError | null>(null)
   const [tab, setTab] = useState<'kisi' | 'urun'>('kisi')
@@ -176,6 +180,16 @@ export default function Revenue() {
             />
           </div>
 
+          {preset === 'gun' && (
+            <HedefCard
+              sales={sales}
+              shifts={shifts}
+              teams={teams}
+              period={donemEtiketi(pencere, isToday ? { date, time: `${nowHHMM()}:00` } : undefined)}
+              onTargets={(h) => setEkipHedef(h.get('ekip') ?? 0)}
+            />
+          )}
+
           <Tabs
             active={tab}
             onChange={setTab}
@@ -211,11 +225,22 @@ export default function Revenue() {
                             {s.sales} satış{s.stand ? ` · ${s.stand}` : ''}
                           </span>
                         </span>
-                        <span className="shrink-0 text-base font-bold tabular-nums text-stone-900">{money(s.revenue)}</span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-base font-bold tabular-nums text-stone-900">{money(s.revenue)}</span>
+                          {ekipHedef > 0 && preset === 'gun' && (
+                            <span className="block text-xs tabular-nums text-stone-500">hedef %{yuzde(s.revenue, ekipHedef)}</span>
+                          )}
+                        </span>
                       </div>
-                      <div className="ml-9 mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
-                        <div className="h-full rounded-full bg-gold-400" style={{ width: `${top ? (s.revenue / top) * 100 : 0}%` }} />
-                      </div>
+                      {ekipHedef > 0 && preset === 'gun' ? (
+                        <div className="ml-9 mt-1.5">
+                          <HedefBar value={s.revenue} target={ekipHedef} />
+                        </div>
+                      ) : (
+                        <div className="ml-9 mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
+                          <div className="h-full rounded-full bg-gold-400" style={{ width: `${top ? (s.revenue / top) * 100 : 0}%` }} />
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>
@@ -252,6 +277,17 @@ export default function Revenue() {
               )}
             </Card>
           )}
+
+          <Link
+            to="/karsilastirma"
+            className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm shadow-sm active:bg-stone-50"
+          >
+            <span>
+              <span className="block font-semibold text-stone-900">Haftalık ve aylık karşılaştırma</span>
+              <span className="block text-xs text-stone-500">Geçen haftaya göre, en iyi günler</span>
+            </span>
+            <span className="text-stone-400">›</span>
+          </Link>
 
           <p className="text-center text-xs text-stone-400">
             Son güncelleme {updated}

@@ -9,14 +9,20 @@ import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipS
  */
 
 /** Seçilen gün (ve gece yarısını geçen vardiyalar için önceki gün) vardiyaları */
-export async function fetchShifts(date: string): Promise<EkipVardiya[]> {
-  const d = new Date(`${date}T12:00:00Z`)
+export function fetchShifts(date: string): Promise<EkipVardiya[]> {
+  return fetchShiftsRange(date, date)
+}
+
+/** Aralıktaki vardiyalar (gece yarısını geçenler için bir gün öncesiyle) */
+export async function fetchShiftsRange(from: string, to: string): Promise<EkipVardiya[]> {
+  const d = new Date(`${from}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() - 1)
   const { data, error } = await supabase
     .from('shift_assignments')
     .select('work_date, kind, start_time, end_time, employees(full_name), stands(name)')
     .gte('work_date', d.toISOString().slice(0, 10))
-    .lte('work_date', date)
+    .lte('work_date', to)
+    .limit(5000)
   if (error) throw new PosError(`Vardiyalar alınamadı: ${error.message}`)
   return (data ?? []).map((r) => {
     const row = r as unknown as {

@@ -25,6 +25,7 @@ export const BACKUP_TABLES = [
   'expenses',
   'recurring_payments',
   'payments',
+  'revenue_targets',
   'daily_revenues',
   'cash_movements',
   'cash_counts',

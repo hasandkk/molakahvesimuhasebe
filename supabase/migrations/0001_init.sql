@@ -394,6 +394,18 @@ create trigger expenses_updated_at
   for each row execute function public.set_updated_at();
 
 -- ---------------------------------------------------------------------
+-- revenue_targets — günlük ciro hedefleri (Ciro ekranındaki çubuklar)
+--   key 'stand:<stand uuid>' -> o standın günlük hedefi
+--   key 'ekip'               -> her vardiya ekibinin (kişi ya da birlikte
+--                               çalışanlar) günlük hedefi
+-- ---------------------------------------------------------------------
+create table if not exists public.revenue_targets (
+  key           text primary key check (key = 'ekip' or key like 'stand:%'),
+  daily_amount  numeric(12,2) not null check (daily_amount > 0),
+  updated_at    timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
 -- recurring_payments — düzenli ödemeler (kira, haftalık maaş, fatura…)
 --   frequency 'aylik'    -> her ay day_of_month'ta (31 gibi ayda olmayan
 --                           gün o ayın son gününe düşer)
@@ -873,7 +885,7 @@ declare
     'stock_counts', 'stock_count_items', 'stock_transfers', 'stock_transfer_items',
     'payroll_settings', 'employee_bonuses', 'employee_advances',
     'stock_sales', 'stock_sale_items',
-    'expenses', 'recurring_payments', 'payments'
+    'expenses', 'recurring_payments', 'payments', 'revenue_targets'
   ];
 begin
   foreach t in array tables loop
