@@ -129,42 +129,60 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
 
 let resolvedModel: string | null = null
 
-async function pickModel(key: string): Promise<string> {
+/** Hesapta generateContent destekleyen "flash" modeller, yeniden eskiye. */
+async function flashModels(key: string): Promise<string[]> {
   const res = await fetch(`${GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } })
-  if (!res.ok) throw new Error(`Gemini model listesi alınamadı (${res.status})`)
-  const body = await res.json()
+  if (!res.ok) return []
+  const body = await res.json().catch(() => ({}))
   const names: string[] = (body.models ?? [])
     .filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
     .map((m: any) => String(m.name).replace(/^models\//, ''))
-    .filter((n: string) => /flash/.test(n) && !/image|tts|audio|live|embed|exp|preview|lite/.test(n))
-  names.sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-  if (!names.length) throw new Error('Kullanılabilir Gemini modeli bulunamadı.')
-  return names[0]
+    .filter((n: string) => /flash/.test(n) && !/image|tts|audio|live|embed/.test(n))
+  // Kararlı sürümler önce, sonra preview/lite; aynı grupta yeni sürüm önce
+  const rank = (n: string) => (/exp|preview/.test(n) ? 2 : 0) + (/lite/.test(n) ? 1 : 0)
+  return names.sort((a, b) => rank(a) - rank(b) || b.localeCompare(a, 'en', { numeric: true }))
+}
+
+/** Google'ın hata mesajını kısaltıp okunur yap (anahtar vb. içermez). */
+function googleReason(body: any, status: number) {
+  const msg: string = body?.error?.message ?? `HTTP ${status}`
+  return msg.replace(/\s+/g, ' ').slice(0, 300)
 }
 
 async function generate(key: string, payload: unknown): Promise<any> {
-  let model = resolvedModel ?? Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash'
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const first = resolvedModel ?? Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash'
+  const tried: string[] = []
+  let queue = [first]
+  let lastReason = ''
+  let listed = false
+
+  while (queue.length && tried.length < 5) {
+    const model = queue.shift()!
+    if (tried.includes(model)) continue
+    tried.push(model)
     const res = await fetch(`${GEMINI}/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(payload),
     })
-    if (res.status === 404 && attempt === 0) {
-      model = await pickModel(key) // model adı eskidiyse hesaptaki güncel flash modeline geç
+    const body = await res.json().catch(() => ({}))
+    if (res.ok) {
+      resolvedModel = model
+      return body
+    }
+    lastReason = googleReason(body, res.status)
+    console.error(`Gemini ${model} -> ${res.status}: ${lastReason}`)
+    if (res.status === 400 && /API key/i.test(lastReason)) throw new Error('Gemini anahtarı geçersiz (GEMINI_API_KEY).')
+    if (res.status === 403) throw new Error(`Gemini erişimi reddetti: ${lastReason}`)
+    // Model yok (404) ya da bu modelin kotası yok/dolu (429): hesaptaki diğer flash modelleri dene
+    if ((res.status === 404 || res.status === 429) && !listed) {
+      listed = true
+      queue = (await flashModels(key)).filter((m) => !tried.includes(m))
       continue
     }
-    const body = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      const msg = body?.error?.message ?? `HTTP ${res.status}`
-      if (res.status === 400 && /API key/i.test(msg)) throw new Error('Gemini anahtarı geçersiz (GEMINI_API_KEY).')
-      if (res.status === 429) throw new Error('Gemini kullanım limiti doldu, biraz sonra tekrar dene.')
-      throw new Error(`Gemini hatası: ${msg}`)
-    }
-    resolvedModel = model
-    return body
+    if (res.status !== 404 && res.status !== 429) throw new Error(`Gemini hatası: ${lastReason}`)
   }
-  throw new Error('Gemini yanıt vermedi.')
+  throw new Error(`Gemini kotası yok ya da dolu (denenen: ${tried.join(', ')}). Google’ın mesajı: ${lastReason}`)
 }
 
 function systemPrompt() {
