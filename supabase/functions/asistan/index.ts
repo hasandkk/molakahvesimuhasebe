@@ -3,6 +3,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { BenimposError, listSales, validateRange } from './benimpos.ts'
 import { summarize } from './ozet.ts'
 import { generate } from './gemini.ts'
+import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from './ekip.ts'
 
 /**
  * Mola asistanı — Gemini ile sohbet, veriyi araçlarla çeker.
@@ -95,6 +96,27 @@ const TOOLS = [
 
 type Ctx = { creds: { branchId: string; apiKey: string; secretKey: string }; db: ReturnType<typeof createClient> }
 
+/** Aralıktaki vardiyalar (gece yarısını geçenler için bir gün öncesiyle) */
+async function shiftsFor(ctx: Ctx, from: string, to: string): Promise<EkipVardiya[]> {
+  const d = new Date(`${from}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  const { data, error } = await ctx.db
+    .from('shift_assignments')
+    .select('work_date, kind, start_time, end_time, employees(full_name), stands(name)')
+    .gte('work_date', d.toISOString().slice(0, 10))
+    .lte('work_date', to)
+    .limit(1000)
+  if (error) throw new Error(`Vardiyalar alınamadı: ${error.message}`)
+  return (data ?? []).map((r: Record<string, any>) => ({
+    date: r.work_date,
+    kind: r.kind,
+    start: r.start_time,
+    end: r.end_time,
+    name: r.employees?.full_name ?? '?',
+    stand: r.stands?.name ?? '?',
+  }))
+}
+
 async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): Promise<unknown> {
   try {
     if (name === 'satis_ozeti') {
@@ -104,8 +126,16 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
         endDate: args.bitis_tarih,
         endTime: args.bitis_saat,
       })
-      const result = await listSales(ctx.creds, range)
-      return { aralik: range, ...summarize(result.sales, { includeSales: Boolean(args.satis_detayi) }) }
+      const [result, vardiyalar] = await Promise.all([listSales(ctx.creds, range), shiftsFor(ctx, range.startDate, range.endDate)])
+      const now = istanbulNow()
+      const simdi = { date: now.date, time: now.time }
+      const ekipler = ekipSiralamasi(result.sales, vardiyalar, range, simdi)
+      return {
+        aralik: range,
+        // Hazır metin: vardiya ekipleri birlikte, satışı olmayan vardiyalar 0 ₺
+        ciro_siralamasi_metni: ekipSiralamaMetni(ekipler, donemEtiketi(range, simdi)),
+        ...summarize(result.sales, { includeSales: Boolean(args.satis_detayi) }),
+      }
     }
     if (name === 'vardiyalar') {
       const from = String(args.baslangic_tarih ?? '')
@@ -151,17 +181,11 @@ Kurallar:
 - Hiçbir cevapta emoji kullanma.
 - Çalışan adlarını her zaman baş harfi büyük yaz (DUYGU → Duygu, ŞEVVAL → Şevval).
 
-CİRO SIRALAMASI BİÇİMİ — "ciro sıralaması", "kim ne kadar sattı", "sıralama" gibi isteklerde cevabı TAM OLARAK bu biçimde ver. Sahibi bunu kopyalayıp WhatsApp grubuna yapıştırıyor; uygulamadaki Ciro ekranının "Kopyala" düğmesi de aynı metni üretir. Yıldız (* veya **) kullanma, öncesine/sonrasına açıklama ekleme:
-
-Ciro sıralaması — 12 Aralık 2026 Cumartesi, saat 14:43 itibarıyla
-Toplam: 32.950 ₺ · 29 satış
-
-1. Duygu — 11.050 ₺ (10 satış)
-2. Gürkan — 8.200 ₺ (7 satış)
-3. Alyona — 7.500 ₺ (6 satış)
-4. Jemal — 6.200 ₺ (6 satış)
-
-Başlık kuralı: bugünse ", saat SS:DD itibarıyla"; geçmiş bir günse sadece tarih ve gün adı; saat aralığı sorulduysa ", 14:00–18:00"; birden fazla gün ise "8–12 Aralık 2026". Para binlik noktalı, kuruş varsa virgüllü (1.136,50 ₺). Kullanıcı ayrıca bir şey sorduysa (ör. prim), sıralamadan sonra boş satır bırakıp kısa ekle.`
+CİRO SIRALAMASI — "ciro sıralaması", "kim ne kadar sattı", "sıralama" gibi isteklerde satis_ozeti aracını çağır ve dönen ciro_siralamasi_metni alanını HİÇ DEĞİŞTİRMEDEN, tek başına cevap olarak ver. Sahibi bunu kopyalayıp WhatsApp grubuna yapıştırıyor; uygulamadaki Ciro ekranının "Kopyala" düğmesi de aynı metni üretir. Bu metinde:
+- Standda birlikte çalışanlar aynı satırda ("Melek + Şevval Akyıldız"), çünkü satışı çoğu zaman tek kişi giriyor; satış, o saatte standda vardiyada olan herkese yazılmış.
+- Vardiyası başlamış ama henüz satışı olmayanlar 0 ₺ ile listelenmiş.
+- Toplam ciro satırı bilerek yok; toplam ekleme.
+Metne yıldız, emoji, açıklama ekleme; satır silme ya da birleştirme. Kullanıcı ayrıca bir şey sorduysa (ör. prim), metinden sonra boş satır bırakıp kısa ekle.`
 }
 
 /* ------------------------------------------------------------ Sunucu */

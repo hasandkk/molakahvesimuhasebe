@@ -71,14 +71,14 @@ function PageSkeleton() {
  */
 const PRIMARY_NAV = [
   { to: '/', label: 'Özet', Icon: IconHome, end: true },
+  { to: '/asistan', label: 'Asistan', Icon: IconChat, end: false },
+  { to: '/ciro', label: 'Ciro', Icon: IconTrend, end: false },
   { to: '/vardiya', label: 'Vardiya', Icon: IconShifts, end: false },
-  { to: '/ekip', label: 'Ekip', Icon: IconTeam, end: false },
-  { to: '/maas', label: 'Maaş', Icon: IconPayroll, end: false },
 ]
 
 const MORE_NAV = [
-  { to: '/asistan', label: 'Asistan', hint: 'Ciro, satış, prim — sor, cevaplasın', Icon: IconChat, end: false },
-  { to: '/ciro', label: 'Ciro', hint: 'BenimPOS canlı satışlar, sıralama', Icon: IconTrend, end: false },
+  { to: '/ekip', label: 'Ekip', hint: 'Çalışanlar, standlara göre', Icon: IconTeam, end: false },
+  { to: '/maas', label: 'Maaş', hint: 'Haftalık maaş, prim, avans', Icon: IconPayroll, end: false },
   { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },
   { to: '/harcama', label: 'Harcama', hint: 'Kira, maaş, faturalar, tüm harcamalar', Icon: IconExpenses, end: false },
   { to: '/raporlar', label: 'Rapor', hint: 'Geçmiş, PDF çıktılar', Icon: IconReports, end: false },

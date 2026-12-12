@@ -1,0 +1,177 @@
+// KOPYA: src/lib/ciroEkip.ts ile aynı tutulmalı.
+/**
+ * Vardiya ekibine göre ciro sıralaması.
+ *
+ * Standda iki kişi çalışırken satışları çoğu zaman tek kişi BenimPOS'a
+ * giriyor. Bu yüzden her satış, satış anında o standda vardiyada olan
+ * herkese (ekibe) yazılır: "Gülümser + Cemre — 5.000 ₺".
+ * Vardiyada olup henüz satışı olmayan ekipler de 0 ₺ ile listelenir.
+ *
+ * Bağımlılığı yok: aynı dosya asistan fonksiyonuna da kopyalanır
+ * (supabase/functions/asistan/ekip.ts) — ikisi aynı tutulmalı.
+ */
+
+export type EkipSatis = { date: string; time: string; staffName: string; amount: number; cancelled: boolean }
+
+/** Vardiya kaydı: çalışan adı, stand adı, saatler (HH:MM[:SS]) */
+export type EkipVardiya = {
+  date: string
+  name: string
+  stand: string
+  start: string | null
+  end: string | null
+  kind: string
+}
+
+export type EkipPencere = { startDate: string; startTime: string; endDate: string; endTime: string }
+
+export type EkipSatir = { names: string[]; stand: string | null; revenue: number; sales: number }
+
+/** Satıcının kendi vardiyasını bulurken başa/sona tanınan pay (dakika) */
+const PAY = 30
+
+const norm = (s: string) => s.toLocaleLowerCase('tr').trim().replace(/\s+/g, ' ')
+const first = (s: string) => norm(s).split(' ')[0]
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+
+/** "DUYGU" → "Duygu", "pelin ay" → "Pelin Ay" */
+export function titleCase(name: string) {
+  return name
+    .toLocaleLowerCase('tr')
+    .split(/(\s+)/)
+    .map((w) => (w.trim() ? w[0].toLocaleUpperCase('tr') + w.slice(1) : w))
+    .join('')
+}
+
+function prevDay(date: string) {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Vardiya, verilen gün ve dakikayı kapsıyor mu (gece yarısını geçen vardiyalar dahil) */
+function covers(v: EkipVardiya, date: string, t: number, pay = 0) {
+  if (!v.start || !v.end) return false
+  const s = mins(v.start)
+  const e = mins(v.end)
+  if (e > s) return v.date === date && t >= s - pay && t < e + pay
+  // Gece yarısını geçen vardiya (ör. 16:00–02:00)
+  return (v.date === date && t >= s - pay) || (v.date === prevDay(date) && t < e + pay)
+}
+
+/** POS'taki ad (DUYGU) ile vardiyadaki ad (Duygu / Şevval Akyıldız) aynı kişi mi */
+function sameName(pos: string, emp: string) {
+  return norm(pos) === norm(emp) || first(pos) === first(emp)
+}
+
+const key = (names: string[]) => names.map(norm).sort().join('|')
+
+export function ekipSiralamasi(sales: EkipSatis[], vardiyalar: EkipVardiya[], pencere: EkipPencere, simdi?: { date: string; time: string }) {
+  const shifts = vardiyalar.filter((v) => v.kind === 'vardiya' && v.start && v.end)
+  const rows = new Map<string, EkipSatir>()
+
+  for (const s of sales) {
+    if (s.cancelled) continue
+    const t = mins(s.time)
+    // Satıcının o anki vardiyası (önce tam saat, sonra yarım saat payla, sonra o günkü herhangi biri)
+    const own = shifts.filter((v) => sameName(s.staffName, v.name))
+    const exact = own.find((v) => covers(v, s.date, t))
+    const mine = exact ?? own.find((v) => covers(v, s.date, t, PAY)) ?? own.find((v) => v.date === s.date)
+    let names: string[]
+    let stand: string | null = null
+    if (mine) {
+      stand = mine.stand
+      // Vardiya saatindeyse o an standda olan herkes; vardiyası dışında girdiyse
+      // (erken açma, geç kapatma) kendi vardiyasındaki arkadaşları
+      const team = exact
+        ? shifts.filter((v) => v.stand === mine.stand && covers(v, s.date, t))
+        : shifts.filter((v) => v.stand === mine.stand && v.date === mine.date && v.start === mine.start && v.end === mine.end)
+      names = [...new Set([mine.name, ...team.map((v) => v.name)].map(titleCase))]
+    } else {
+      names = [titleCase(s.staffName)]
+    }
+    names.sort((a, b) => a.localeCompare(b, 'tr'))
+    const k = key(names)
+    const row = rows.get(k) ?? { names, stand, revenue: 0, sales: 0 }
+    row.revenue += s.amount
+    row.sales += 1
+    rows.set(k, row)
+  }
+
+  // Pencerede vardiyası başlamış ama satışı olmayan ekipler: 0 ₺
+  const endIsNow = simdi && `${simdi.date} ${simdi.time}` < `${pencere.endDate} ${pencere.endTime}`
+  const winEnd = endIsNow ? simdi! : { date: pencere.endDate, time: pencere.endTime }
+  const blocks = new Map<string, EkipVardiya[]>()
+  for (const v of shifts) {
+    if (v.date < pencere.startDate || v.date > winEnd.date) continue
+    if (v.date === winEnd.date && mins(v.start!) >= mins(winEnd.time)) continue
+    const s = mins(v.start!)
+    const e = mins(v.end!)
+    if (v.date === pencere.startDate && e > s && e <= mins(pencere.startTime)) continue
+    const b = `${v.date}|${v.stand}|${v.start}|${v.end}`
+    blocks.set(b, [...(blocks.get(b) ?? []), v])
+  }
+  const list = [...rows.values()]
+  for (const team of blocks.values()) {
+    const names = [...new Set(team.map((v) => titleCase(v.name)))].sort((a, b) => a.localeCompare(b, 'tr'))
+    const want = names.map(norm)
+    const shown = list.some((r) => want.every((n) => r.names.map(norm).includes(n)))
+    if (!shown) {
+      const k = key(names)
+      if (!rows.has(k)) {
+        const row = { names, stand: team[0].stand, revenue: 0, sales: 0 }
+        rows.set(k, row)
+        list.push(row)
+      }
+    }
+  }
+
+  return [...rows.values()].sort((a, b) => b.revenue - a.revenue || a.names.join().localeCompare(b.names.join(), 'tr'))
+}
+
+const tl = (n: number) =>
+  `${new Intl.NumberFormat('tr-TR', Number.isInteger(n) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} ₺`
+
+/**
+ * WhatsApp'a yapıştırılacak metin:
+ *
+ * Ciro sıralaması — 12 Aralık 2026 Cumartesi, saat 16:10 itibarıyla
+ *
+ * 1. Duygu — 11.050 ₺ (10 satış)
+ * 2. Alyona — 7.500 ₺ (6 satış)
+ * 3. Melek + Şevval Akyıldız — 1.200 ₺ (1 satış)
+ * 4. Cemre + Gülümser — 0 ₺ (0 satış)
+ */
+export function ekipSiralamaMetni(rows: EkipSatir[], period: string) {
+  const lines = [`Ciro sıralaması — ${period}`, '']
+  rows.forEach((r, i) => lines.push(`${i + 1}. ${r.names.join(' + ')} — ${tl(r.revenue)} (${r.sales} satış)`))
+  if (rows.length === 0) lines.push('Bu aralıkta satış ve vardiya yok.')
+  return lines.join('\n')
+}
+
+/** Başlıktaki dönem: "12 Aralık 2026 Cumartesi, saat 16:10 itibarıyla" vb. */
+export function donemEtiketi(p: EkipPencere, simdi?: { date: string; time: string }) {
+  const long = (d: string) => {
+    const dt = new Date(`${d}T12:00:00Z`)
+    const gun = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', timeZone: 'UTC' }).format(dt)
+    const tarih = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(dt)
+    return `${tarih} ${gun.charAt(0).toLocaleUpperCase('tr')}${gun.slice(1)}`
+  }
+  const hm = (t: string) => t.slice(0, 5)
+  if (p.startDate !== p.endDate) {
+    const a = new Date(`${p.startDate}T12:00:00Z`)
+    const b = new Date(`${p.endDate}T12:00:00Z`)
+    const fmt = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('tr-TR', { ...o, timeZone: 'UTC' }).format(d)
+    return a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear()
+      ? `${a.getUTCDate()}–${fmt(b, { day: 'numeric', month: 'long', year: 'numeric' })}`
+      : `${fmt(a, { day: 'numeric', month: 'long' })} – ${fmt(b, { day: 'numeric', month: 'long', year: 'numeric' })}`
+  }
+  const fullDay = hm(p.startTime) === '00:00' && p.endTime >= '23:59'
+  // Bugün ve bitiş şimdiye (5 dk farkla) ya da sonrasına denk geliyorsa "şu ana kadar"
+  const upToNow = simdi && simdi.date === p.endDate && mins(p.endTime) >= mins(simdi.time) - 5
+  const nowHm = simdi ? hm(p.endTime < simdi.time ? p.endTime : simdi.time) : ''
+  if (hm(p.startTime) === '00:00' && upToNow) return `${long(p.startDate)}, saat ${nowHm} itibarıyla`
+  if (fullDay) return long(p.startDate)
+  const end = upToNow ? nowHm : p.endTime >= '23:59' ? '24:00' : hm(p.endTime)
+  return `${long(p.startDate)}, ${hm(p.startTime)}–${end}`
+}

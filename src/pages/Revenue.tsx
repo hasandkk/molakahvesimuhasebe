@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatLong, today } from '../lib/date'
 import { money, qty } from '../lib/format'
-import { byProduct, byStaff, fetchPosSales, PosError, rankingText, titleCase, totals, type PosResult } from '../lib/benimpos'
+import { byProduct, fetchPosSales, PosError, titleCase, totals, type PosResult } from '../lib/benimpos'
+import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from '../lib/ciroEkip'
+import { supabase } from '../lib/supabase'
 import { useToast } from '../components/toast'
 import { Avatar, Button, Card, DateNav, Empty, ErrorBox, Spinner, Stat, Tabs, TimeInput } from '../components/ui'
 
@@ -21,6 +23,36 @@ const PRESETS: Record<Exclude<Preset, 'ozel'>, [string, string]> = {
 
 const REFRESH_MS = 60_000
 
+/** Seçilen gün (ve gece yarısını geçen vardiyalar için önceki gün) vardiyaları */
+async function fetchShifts(date: string): Promise<EkipVardiya[]> {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  const { data, error } = await supabase
+    .from('shift_assignments')
+    .select('work_date, kind, start_time, end_time, employees(full_name), stands(name)')
+    .gte('work_date', d.toISOString().slice(0, 10))
+    .lte('work_date', date)
+  if (error) throw new PosError(`Vardiyalar alınamadı: ${error.message}`)
+  return (data ?? []).map((r) => {
+    const row = r as unknown as {
+      work_date: string
+      kind: string
+      start_time: string | null
+      end_time: string | null
+      employees: { full_name: string } | null
+      stands: { name: string } | null
+    }
+    return {
+      date: row.work_date,
+      kind: row.kind,
+      start: row.start_time,
+      end: row.end_time,
+      name: row.employees?.full_name ?? '?',
+      stand: row.stands?.name ?? '?',
+    }
+  })
+}
+
 function nowHHMM() {
   const d = new Date()
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -33,6 +65,7 @@ export default function Revenue() {
   const [start, setStart] = useState('14:00')
   const [end, setEnd] = useState('18:00')
   const [data, setData] = useState<PosResult | null>(null)
+  const [shifts, setShifts] = useState<EkipVardiya[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<PosError | null>(null)
   const [tab, setTab] = useState<'kisi' | 'urun'>('kisi')
@@ -45,14 +78,18 @@ export default function Revenue() {
     const id = ++reqId.current
     setLoading(true)
     try {
-      const result = await fetchPosSales({
-        startDate: date,
-        startTime: `${from}:00`,
-        endDate: date,
-        endTime: to === '23:59' ? '23:59:59' : `${to}:00`,
-      })
+      const [result, vardiyalar] = await Promise.all([
+        fetchPosSales({
+          startDate: date,
+          startTime: `${from}:00`,
+          endDate: date,
+          endTime: to === '23:59' ? '23:59:59' : `${to}:00`,
+        }),
+        fetchShifts(date),
+      ])
       if (id === reqId.current) {
         setData(result)
+        setShifts(vardiyalar)
         setError(null)
       }
     } catch (e) {
@@ -81,17 +118,23 @@ export default function Revenue() {
 
   const sales = useMemo(() => data?.sales ?? [], [data])
   const sum = useMemo(() => totals(sales), [sales])
-  const staff = useMemo(() => byStaff(sales), [sales])
+  const pencere = useMemo(
+    () => ({ startDate: date, startTime: `${from}:00`, endDate: date, endTime: to === '23:59' ? '23:59:59' : `${to}:00` }),
+    [date, from, to],
+  )
+  // Satış, o an standda vardiyada olan herkese yazılır; satışı olmayan vardiyalar 0 ₺
+  const teams = useMemo(
+    () => ekipSiralamasi(sales, shifts, pencere, isToday ? { date, time: `${nowHHMM()}:00` } : undefined),
+    // data değişince (dakikalık yenileme) "şu an" da güncellensin
+    [sales, shifts, pencere, isToday, date, data],
+  )
   const products = useMemo(() => byProduct(sales), [sales])
-  const top = staff[0]?.revenue ?? 0
+  const top = teams[0]?.revenue ?? 0
 
   async function copyRanking() {
-    const toLabel = to === '23:59' ? '24:00' : to
-    const range =
-      preset !== 'gun' ? `, ${from}–${toLabel}` : isToday ? `, saat ${nowHHMM()} itibarıyla` : ''
-    const period = `${formatLong(date)}${range}`
+    const simdi = isToday ? { date, time: `${nowHHMM()}:00` } : undefined
     try {
-      await navigator.clipboard.writeText(rankingText(sales, period))
+      await navigator.clipboard.writeText(ekipSiralamaMetni(teams, donemEtiketi(pencere, simdi)))
       toast('Sıralama kopyalandı — gruba yapıştırabilirsin')
     } catch {
       toast('Kopyalanamadı', 'info')
@@ -176,26 +219,26 @@ export default function Revenue() {
             <Card
               title="Ciro sıralaması"
               action={
-                staff.length > 0 ? (
+                teams.length > 0 ? (
                   <Button size="sm" variant="secondary" onClick={() => void copyRanking()}>
                     Kopyala
                   </Button>
                 ) : undefined
               }
             >
-              {staff.length === 0 ? (
-                <Empty>Bu aralıkta satış yok.</Empty>
+              {teams.length === 0 ? (
+                <Empty>Bu aralıkta satış ve vardiya yok.</Empty>
               ) : (
                 <ol className="divide-y divide-stone-100">
-                  {staff.map((s, i) => (
-                    <li key={s.staffId} className="py-2.5">
+                  {teams.map((s, i) => (
+                    <li key={s.names.join('|')} className="py-2.5">
                       <div className="flex items-center gap-3">
                         <span className={`w-6 shrink-0 text-center text-sm font-semibold ${i < 3 ? 'text-gold-600' : 'text-stone-400'}`}>{i + 1}</span>
-                        <Avatar name={titleCase(s.name)} size="sm" />
+                        <Avatar name={s.names[0]} size="sm" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-stone-900">{titleCase(s.name)}</span>
-                          <span className="block text-xs text-stone-500">
-                            {s.sales} satış · {qty(s.items)} ürün · son {s.lastTime.slice(11, 16)}
+                          <span className="block truncate text-sm font-semibold text-stone-900">{s.names.join(' + ')}</span>
+                          <span className="block truncate text-xs text-stone-500">
+                            {s.sales} satış{s.stand ? ` · ${s.stand}` : ''}
                           </span>
                         </span>
                         <span className="shrink-0 text-base font-bold tabular-nums text-stone-900">{money(s.revenue)}</span>
@@ -228,7 +271,7 @@ export default function Revenue() {
                           {leaders.map(([name, n], i) => (
                             <span key={name}>
                               {i > 0 && ' · '}
-                                                            {name} {qty(n)}
+                              {titleCase(name)} {qty(n)}
                             </span>
                           ))}
                         </p>
