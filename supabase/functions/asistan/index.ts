@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { BenimposError, listSales, validateRange } from './benimpos.ts'
 import { summarize } from './ozet.ts'
+import { generate } from './gemini.ts'
 
 /**
  * Mola asistanı — Gemini ile sohbet, veriyi araçlarla çeker.
@@ -15,7 +16,6 @@ import { summarize } from './ozet.ts'
  */
 
 const DEFAULT_BRANCH_ID = 'U267018323'
-const GEMINI = 'https://generativelanguage.googleapis.com/v1beta'
 const MAX_TOOL_ROUNDS = 5
 
 const cors = {
@@ -126,64 +126,6 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
 }
 
 /* ------------------------------------------------------------ Gemini */
-
-let resolvedModel: string | null = null
-
-/** Hesapta generateContent destekleyen "flash" modeller, yeniden eskiye. */
-async function flashModels(key: string): Promise<string[]> {
-  const res = await fetch(`${GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': key } })
-  if (!res.ok) return []
-  const body = await res.json().catch(() => ({}))
-  const names: string[] = (body.models ?? [])
-    .filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
-    .map((m: any) => String(m.name).replace(/^models\//, ''))
-    .filter((n: string) => /flash/.test(n) && !/image|tts|audio|live|embed/.test(n))
-  // Kararlı sürümler önce, sonra preview/lite; aynı grupta yeni sürüm önce
-  const rank = (n: string) => (/exp|preview/.test(n) ? 2 : 0) + (/lite/.test(n) ? 1 : 0)
-  return names.sort((a, b) => rank(a) - rank(b) || b.localeCompare(a, 'en', { numeric: true }))
-}
-
-/** Google'ın hata mesajını kısaltıp okunur yap (anahtar vb. içermez). */
-function googleReason(body: any, status: number) {
-  const msg: string = body?.error?.message ?? `HTTP ${status}`
-  return msg.replace(/\s+/g, ' ').slice(0, 300)
-}
-
-async function generate(key: string, payload: unknown): Promise<any> {
-  const first = resolvedModel ?? Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash'
-  const tried: string[] = []
-  let queue = [first]
-  let lastReason = ''
-  let listed = false
-
-  while (queue.length && tried.length < 5) {
-    const model = queue.shift()!
-    if (tried.includes(model)) continue
-    tried.push(model)
-    const res = await fetch(`${GEMINI}/models/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify(payload),
-    })
-    const body = await res.json().catch(() => ({}))
-    if (res.ok) {
-      resolvedModel = model
-      return body
-    }
-    lastReason = googleReason(body, res.status)
-    console.error(`Gemini ${model} -> ${res.status}: ${lastReason}`)
-    if (res.status === 400 && /API key/i.test(lastReason)) throw new Error('Gemini anahtarı geçersiz (GEMINI_API_KEY).')
-    if (res.status === 403) throw new Error(`Gemini erişimi reddetti: ${lastReason}`)
-    // Model yok (404) ya da bu modelin kotası yok/dolu (429): hesaptaki diğer flash modelleri dene
-    if ((res.status === 404 || res.status === 429) && !listed) {
-      listed = true
-      queue = (await flashModels(key)).filter((m) => !tried.includes(m))
-      continue
-    }
-    if (res.status !== 404 && res.status !== 429) throw new Error(`Gemini hatası: ${lastReason}`)
-  }
-  throw new Error(`Gemini kotası yok ya da dolu (denenen: ${tried.join(', ')}). Google’ın mesajı: ${lastReason}`)
-}
 
 function systemPrompt() {
   const now = istanbulNow()
