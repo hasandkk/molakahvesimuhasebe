@@ -4,6 +4,7 @@ import { money } from '../lib/format'
 import { PosError } from '../lib/benimpos'
 import { gunSonuMetni, loadGunSonu, type GunSonu } from '../lib/gunSonu'
 import { useToast } from './toast'
+import { useOnRefresh } from '../lib/refresh'
 import { Button, Card, ErrorBox, Spinner, StandName, Tabs } from './ui'
 
 /**
@@ -40,6 +41,8 @@ export function GunSonuCard() {
     void load()
   }, [load])
 
+  useOnRefresh(() => void load())
+
   async function copy() {
     if (!data) return
     try {
@@ -55,6 +58,7 @@ export function GunSonuCard() {
   return (
     <Card
       title="Gün sonu özeti"
+      collapseKey="ozet-gunsonu"
       action={
         data ? (
           <Button size="sm" variant="secondary" onClick={() => void copy()}>

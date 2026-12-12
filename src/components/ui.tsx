@@ -10,6 +10,7 @@ export function Card({
   className = '',
   bodyClassName = 'p-4',
   accent,
+  collapseKey,
 }: {
   title?: ReactNode
   action?: ReactNode
@@ -18,7 +19,26 @@ export function Card({
   bodyClassName?: string
   /** Kartın üstünde ince renk şeridi (stand rengi). */
   accent?: string
+  /** Verilirse başlığa dokununca kart katlanır; durum bu cihazda hatırlanır. */
+  collapseKey?: string
 }) {
+  const [collapsed, setCollapsed] = useState(() => {
+    if (!collapseKey) return false
+    try {
+      return localStorage.getItem(`kart:${collapseKey}`) === '0'
+    } catch {
+      return false
+    }
+  })
+  const toggle = () => {
+    const next = !collapsed
+    setCollapsed(next)
+    try {
+      localStorage.setItem(`kart:${collapseKey}`, next ? '0' : '1')
+    } catch {
+      /* depolama yoksa yalnız bu oturumda */
+    }
+  }
   return (
     <section
       className={`overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm ${className}`}
@@ -26,14 +46,26 @@ export function Card({
     >
       {(title || action) && (
         <header
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3"
+          className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${collapsed ? '' : 'border-b border-stone-200'}`}
           style={accent ? { background: `color-mix(in srgb, ${accent} 12%, transparent)` } : undefined}
         >
-          <h2 className="min-w-0 font-display text-[15px] font-semibold text-stone-800">{title}</h2>
-          {action}
+          {collapseKey ? (
+            <button
+              type="button"
+              onClick={toggle}
+              aria-expanded={!collapsed}
+              className="-my-1 flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left"
+            >
+              <span aria-hidden className={`text-xs text-stone-400 transition ${collapsed ? '-rotate-90' : ''}`}>▾</span>
+              <h2 className="min-w-0 font-display text-[15px] font-semibold text-stone-800">{title}</h2>
+            </button>
+          ) : (
+            <h2 className="min-w-0 font-display text-[15px] font-semibold text-stone-800">{title}</h2>
+          )}
+          {!collapsed && action}
         </header>
       )}
-      <div className={bodyClassName}>{children}</div>
+      {!collapsed && <div className={bodyClassName}>{children}</div>}
     </section>
   )
 }
@@ -170,11 +202,37 @@ export function Stat({
   )
 }
 
-export function Spinner({ label = 'Yükleniyor…' }: { label?: string }) {
+/** Gri taslak blok (yükleme iskeleti) */
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <div className={`skeleton rounded-lg bg-stone-200/80 ${className}`} aria-hidden="true" />
+}
+
+/**
+ * Yükleniyor: dönen simge yerine gelecek içeriğin gri taslağı (kart +
+ * satırlar). Ekran boş ya da donmuş gibi durmasın.
+ */
+export function Spinner({ label = 'Yükleniyor…', rows = 4 }: { label?: string; rows?: number }) {
   return (
-    <div className="flex items-center gap-2 py-6 text-sm text-stone-500">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-stone-300 border-t-brand-600" />
-      {label}
+    <div role="status" aria-live="polite" className="space-y-3">
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-7 w-16" />
+        </div>
+        <div className="space-y-3 p-4">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className={`h-3.5 ${i % 2 ? 'w-2/3' : 'w-1/2'}`} />
+                <Skeleton className="h-2.5 w-1/3" />
+              </div>
+              <Skeleton className="h-4 w-16 shrink-0" />
+            </div>
+          ))}
+        </div>
+      </section>
+      <p className="text-center text-xs text-stone-400">{label}</p>
     </div>
   )
 }
@@ -202,12 +260,15 @@ export function Tabs<T extends string>({
   onChange: (id: T) => void
 }) {
   return (
-    <div className="flex flex-wrap gap-1 rounded-xl bg-stone-200/70 p-1">
+    // Her zaman tek satır; sığmazsa yana kayar (iki satıra bölünmez)
+    <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-stone-200/70 p-1" role="tablist">
       {tabs.map((tab) => (
         <button
           key={tab.id}
+          role="tab"
+          aria-selected={active === tab.id}
           onClick={() => onChange(tab.id)}
-          className={`min-h-10 flex-1 basis-[calc(50%-0.25rem)] rounded-lg border-b-2 px-2 py-2 text-sm font-medium transition sm:basis-0 ${
+          className={`min-h-10 flex-1 shrink-0 whitespace-nowrap rounded-lg border-b-2 px-3 py-2 text-sm font-medium transition ${
             active === tab.id
               ? 'border-gold-400 bg-white text-stone-900 shadow-sm'
               : 'border-transparent text-stone-600 hover:text-stone-900'

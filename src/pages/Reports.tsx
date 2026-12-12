@@ -71,8 +71,11 @@ export default function Reports() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Raporlar</h1>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-stone-900">Raporlar</h1>
+          <p className="truncate text-sm text-stone-500">{period}</p>
+        </div>
         <Button variant="secondary" size="sm" onClick={() => window.print()}>
           PDF / Yazdır
         </Button>
@@ -92,8 +95,8 @@ export default function Reports() {
         onChange={setTab}
         tabs={[
           { id: 'ozet', label: 'Özet' },
-          { id: 'vardiya', label: 'Vardiya geçmişi' },
-          { id: 'stok', label: 'Satış geçmişi' },
+          { id: 'vardiya', label: 'Vardiya' },
+          { id: 'stok', label: 'Satış' },
         ]}
       />
 

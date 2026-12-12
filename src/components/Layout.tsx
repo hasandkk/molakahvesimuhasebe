@@ -1,4 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
+import { useQuery } from '../lib/useQuery'
+import { fetchReminders } from '../lib/payments'
+import { usePullToRefresh } from '../lib/refresh'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useTheme } from '../lib/theme'
@@ -77,14 +80,26 @@ const PRIMARY_NAV = [
   { to: '/vardiya', label: 'Vardiya', Icon: IconShifts, end: false },
 ]
 
-const MORE_NAV = [
-  { to: '/karsilastirma', label: 'Analiz', hint: 'Karşılaştırma, çalışan performansı, prim önerileri', Icon: IconReports, end: false },
-  { to: '/ekip', label: 'Ekip', hint: 'Çalışanlar, standlara göre', Icon: IconTeam, end: false },
-  { to: '/maas', label: 'Maaş', hint: 'Haftalık maaş, prim, avans', Icon: IconPayroll, end: false },
-  { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },
-  { to: '/harcama', label: 'Harcama', hint: 'Kira, maaş, faturalar, tüm harcamalar', Icon: IconExpenses, end: false },
-  { to: '/raporlar', label: 'Rapor', hint: 'Geçmiş, PDF çıktılar', Icon: IconReports, end: false },
+const MORE_GROUPS = [
+  {
+    title: 'Günlük işler',
+    items: [
+      { to: '/maas', label: 'Maaş', hint: 'Haftalık maaş, prim, avans', Icon: IconPayroll, end: false },
+      { to: '/harcama', label: 'Harcama', hint: 'Kira, maaş, faturalar, tüm harcamalar', Icon: IconExpenses, end: false },
+      { to: '/ekip', label: 'Ekip', hint: 'Çalışanlar, standlara göre', Icon: IconTeam, end: false },
+    ],
+  },
+  {
+    title: 'Rapor ve analiz',
+    items: [
+      { to: '/karsilastirma', label: 'Analiz', hint: 'Karşılaştırma, çalışan performansı, prim önerileri', Icon: IconTrend, end: false },
+      { to: '/stok', label: 'Stok', hint: 'Günlük satış, sayım, transfer', Icon: IconStock, end: false },
+      { to: '/raporlar', label: 'Rapor', hint: 'Geçmiş, PDF çıktılar', Icon: IconReports, end: false },
+    ],
+  },
 ]
+
+const MORE_NAV = MORE_GROUPS.flatMap((g) => g.items)
 
 const NAV = [...PRIMARY_NAV, ...MORE_NAV]
 
@@ -94,6 +109,11 @@ export default function Layout() {
   const { displayName, signOut } = useAuth()
   const { theme, toggle: toggleTheme } = useTheme()
   usePrefetchPages()
+  const ptr = usePullToRefresh(true)
+  // Diğer menüsündeki rozetler: geciken ödeme sayısı
+  const { data: reminders } = useQuery(() => fetchReminders().catch(() => []), [])
+  const overdue = (reminders ?? []).filter((i) => i.status === 'gecikti').length
+  const badges: Record<string, number> = { '/harcama': overdue }
   // Düğme gidilecek modu gösterir: gecedeyken güneş, gündüzdeyken ay.
   const ThemeIcon = theme === 'dark' ? IconSun : IconMoon
   const themeLabel = theme === 'dark' ? 'Gündüz moduna geç' : 'Gece moduna geç'
@@ -191,6 +211,23 @@ export default function Layout() {
           </span>
         </header>
 
+        {/* Aşağı çekip yenile göstergesi */}
+        {(ptr.pull > 0 || ptr.busy) && (
+          <div
+            aria-live="polite"
+            className="pointer-events-none fixed inset-x-0 z-30 flex justify-center md:hidden"
+            style={{ top: `calc(3.6rem + env(safe-area-inset-top) + ${ptr.busy ? 12 : ptr.pull * 0.6}px)` }}
+          >
+            <span
+              className={`grid h-9 w-9 place-items-center rounded-full border border-stone-200 bg-white text-brand-700 shadow-md ${ptr.busy ? 'animate-spin' : ''}`}
+              style={ptr.busy ? undefined : { transform: `rotate(${ptr.pull * 3}deg)`, opacity: Math.min(1, ptr.pull / 40) }}
+            >
+              {ptr.busy ? '↻' : ptr.ready ? '↻' : '↓'}
+            </span>
+            <span className="sr-only">{ptr.busy ? 'Yenileniyor' : ptr.ready ? 'Bırakınca yenilenecek' : ''}</span>
+          </div>
+        )}
+
         <main className="flex-1 px-4 py-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-6 md:py-6 md:pb-6">
           <div className="mx-auto w-full max-w-5xl space-y-4">
             <Suspense fallback={<PageSkeleton />}>
@@ -212,8 +249,11 @@ export default function Layout() {
               aria-label="Diğer ekranlar"
               className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-stone-200 bg-white p-2 shadow-xl md:hidden"
             >
+              {MORE_GROUPS.map((g) => (
+              <div key={g.title}>
+              <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-stone-400">{g.title}</p>
               <ul>
-                {MORE_NAV.map((item) => (
+                {g.items.map((item) => (
                   <li key={item.to}>
                     <NavLink
                       to={item.to}
@@ -226,16 +266,39 @@ export default function Layout() {
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-800">
                         <item.Icon className="h-5 w-5" />
                       </span>
-                      <span className="min-w-0">
+                      <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold text-stone-900">{item.label}</span>
                         <span className="block text-xs text-stone-500">{item.hint}</span>
                       </span>
+                      {badges[item.to] ? (
+                        <span className="shrink-0 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white" aria-label={`${badges[item.to]} geciken ödeme`}>
+                          {badges[item.to]}
+                        </span>
+                      ) : null}
                     </NavLink>
                   </li>
                 ))}
               </ul>
+              </div>
+              ))}
             </div>
           </>
+        )}
+
+        {/* Her ekrandan asistan: o ekrana uygun hazır sorularla açılır */}
+        {!pathname.startsWith('/asistan') && (
+          <Link
+            to="/asistan"
+            state={{ from: pathname }}
+            aria-label="Asistana sor"
+            className={`fixed right-3 z-30 grid h-11 w-11 place-items-center rounded-full bg-brand-700 text-onbrand shadow-lg ring-2 ring-gold-300 transition active:scale-95 md:bottom-6 md:right-6 ${
+              ['/vardiya', '/stok'].some((p) => pathname.startsWith(p))
+                ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom))]'
+                : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))]'
+            }`}
+          >
+            <IconChat className="h-5 w-5" />
+          </Link>
         )}
 
         {/* Mobil alt menü */}
@@ -267,7 +330,7 @@ export default function Layout() {
             </NavLink>
           ))}
 
-          {/* Diğer: Stok, Harcama, Rapor. O ekranlardan birindeyken etiketi onun adını alır. */}
+          {/* Diğer: Maaş, Harcama, Ekip, Analiz, Stok, Rapor. O ekranlardan birindeyken etiketi onun adını alır. */}
           <button
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
@@ -276,6 +339,9 @@ export default function Layout() {
             }`}
           >
             {currentMore && <span aria-hidden className="absolute top-0 h-0.5 w-8 rounded-full bg-gold-400" />}
+            {overdue > 0 && (
+              <span className="absolute right-[calc(50%-1.4rem)] top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-600" aria-label={`${overdue} geciken ödeme`} />
+            )}
             <span
               className={`grid h-7 w-10 place-items-center rounded-lg transition ${
                 currentMore || moreOpen ? 'bg-brand-100' : ''

@@ -1,13 +1,16 @@
-const moneyFmt = new Intl.NumberFormat('tr-TR', {
-  style: 'currency',
-  currency: 'TRY',
-  maximumFractionDigits: 2,
-})
+const intFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
+const decFmt = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 const numFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 })
 
+/**
+ * Her yerde aynı biçim: "3.200 ₺", kuruş varsa "1.136,50 ₺".
+ * Kopyalanan WhatsApp metinleriyle de aynı.
+ */
 export function money(value: number | null | undefined): string {
-  return moneyFmt.format(Number(value ?? 0))
+  const n = Math.round(Number(value ?? 0) * 100) / 100
+  const text = Number.isInteger(n) ? intFmt.format(n) : decFmt.format(n)
+  return `${text} ₺`
 }
 
 export function qty(value: number | null | undefined): string {

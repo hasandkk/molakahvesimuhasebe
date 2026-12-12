@@ -39,7 +39,28 @@ export class PosError extends Error {
   }
 }
 
-export async function fetchPosSales(range: PosRange): Promise<PosResult> {
+// Aynı aralık 30 sn içinde tekrar istenirse (Özet şeridi + gün sonu kartı gibi)
+// tek istek yapılır; BenimPOS da 30 sn önbellekliyor.
+const posCache = new Map<string, { at: number; p: Promise<PosResult> }>()
+
+export function fetchPosSales(range: PosRange): Promise<PosResult> {
+  const key = `${range.startDate} ${range.startTime}-${range.endDate} ${range.endTime}`
+  const hit = posCache.get(key)
+  if (hit && Date.now() - hit.at < 30_000) return hit.p
+  const p = fetchPosSalesNow(range).catch((e) => {
+    posCache.delete(key)
+    throw e
+  })
+  posCache.set(key, { at: Date.now(), p })
+  return p
+}
+
+/** Aşağı çekip yenilemede önbelleği boşalt */
+export function clearPosCache() {
+  posCache.clear()
+}
+
+async function fetchPosSalesNow(range: PosRange): Promise<PosResult> {
   const { data, error } = await supabase.functions.invoke('benimpos', { body: range })
   if (error) {
     // Fonksiyonun döndürdüğü Türkçe hata mesajını çıkar

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { deleteWithUndo } from '../lib/undo'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../components/toast'
@@ -573,10 +574,20 @@ function TransferTab({
 
   async function remove(id: string) {
     setBusy(true)
-    const { error } = await supabase.from('stock_transfers').delete().eq('id', id)
-    if (error) setError(errorMessage(error))
+    const { error, restore } = await deleteWithUndo('stock_transfers', id)
+    if (error) setError(error)
     else {
-      toast('Transfer silindi')
+      toast('Transfer silindi', 'success', {
+          label: 'Geri al',
+          run: async () => {
+            const e = await restore()
+            if (e) setError(e)
+            else {
+              onSaved()
+              toast('Geri alındı')
+            }
+          },
+        })
       onSaved()
     }
     setBusy(false)

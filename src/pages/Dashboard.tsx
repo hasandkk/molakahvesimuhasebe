@@ -7,9 +7,13 @@ import { formatLong, today, tomorrow, weekDays } from '../lib/date'
 import { buildShiftMessage, groupByStand, groupLabel } from '../lib/shiftMessage'
 import type { Employee, ShiftAssignment, Stand } from '../lib/types'
 import { useToast } from '../components/toast'
+import { fetchPosSales, totals } from '../lib/benimpos'
+import { fetchHedefler, standKey, yuzde } from '../lib/hedef'
+import { fetchReminders } from '../lib/payments'
+import { money } from '../lib/format'
 import { PaymentReminders } from '../components/PaymentReminders'
 import { GunSonuCard } from '../components/GunSonuCard'
-import { StandName, Button, Card, Empty, ErrorBox, Spinner, Stat } from '../components/ui'
+import { StandName, Button, Card, Empty, ErrorBox, Skeleton, Spinner } from '../components/ui'
 
 type Data = {
   stands: Stand[]
@@ -89,17 +93,10 @@ export default function Dashboard() {
       {error && <ErrorBox message={error} />}
       {loading && !data && <Spinner />}
 
-      <Link
-        to="/asistan"
-        className="flex items-center gap-3 rounded-2xl border border-gold-300 bg-white px-4 py-3 shadow-sm active:bg-stone-50"
-      >
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-700 text-lg text-onbrand">✦</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-stone-900">Asistana sor</span>
-          <span className="block truncate text-xs text-stone-500">“Şu an ciro sıralaması”, “bugün en çok 250g satan kim?”</span>
-        </span>
-        <span className="text-stone-400">›</span>
-      </Link>
+      <BugunSeridi
+        tomorrowLabel={data ? `${data.stands.length - emptyStands.length}/${data.stands.length}` : '—'}
+        tomorrowOk={!!data && emptyStands.length === 0}
+      />
 
       <PaymentReminders />
 
@@ -120,6 +117,7 @@ export default function Dashboard() {
           {/* Asıl günlük iş: yarının planını görüp gruba atmak. */}
           <Card
             title={`Yarın — ${formatLong(tomorrow())}`}
+            collapseKey="ozet-yarin"
             action={
               <Link to="/vardiya" className="text-xs font-medium text-brand-700 hover:underline">
                 Düzenle →
@@ -168,18 +166,9 @@ export default function Dashboard() {
             )}
           </Card>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Stat
-              label="Yarın atanan"
-              value={`${data.stands.length - emptyStands.length}/${data.stands.length}`}
-              sub="stand"
-              tone={emptyStands.length > 0 ? 'warn' : 'good'}
-            />
-            <Stat label="Bu hafta vardiya" value={data.weekShifts} />
-          </div>
-
           <Card
             title="Bugün satış girilmeyen standlar"
+            collapseKey="ozet-satis-girilmeyen"
             action={
               <Link to="/stok" className="text-xs font-medium text-brand-700 hover:underline">
                 Gir →
@@ -199,5 +188,51 @@ export default function Dashboard() {
         </>
       )}
     </>
+  )
+}
+
+/**
+ * Özetin en üstündeki tek satır: bugünkü ciro (hedefe göre), yarının
+ * planı, geciken ödemeler. Kaydırmadan en önemli üç bilgi.
+ */
+function BugunSeridi({ tomorrowLabel, tomorrowOk }: { tomorrowLabel: string; tomorrowOk: boolean }) {
+  const { data } = useQuery(async () => {
+    const day = today()
+    const [pos, hedef, stands, reminders] = await Promise.all([
+      fetchPosSales({ startDate: day, startTime: '00:00:00', endDate: day, endTime: '23:59:59' }).catch(() => null),
+      fetchHedefler().catch(() => new Map<string, number>()),
+      fetchActiveStands(),
+      fetchReminders().catch(() => []),
+    ])
+    const ciro = pos ? totals(pos.sales).revenue : null
+    const hedefToplam = stands.reduce((n, st) => n + (hedef.get(standKey(st.id)) ?? 0), 0)
+    return { ciro, hedefToplam, overdue: reminders.filter((i) => i.status === 'gecikti').length }
+  }, [])
+
+  const tile = 'min-w-0 rounded-2xl border border-stone-200 bg-white px-3 py-2.5 shadow-sm active:bg-stone-50'
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <Link to="/ciro" className={tile}>
+        <span className="block text-[11px] font-medium text-stone-500">Bugün ciro</span>
+        <span className="block truncate text-base font-bold tabular-nums text-stone-900">
+          {data ? (data.ciro === null ? '—' : money(Math.round(data.ciro))) : <Skeleton className="mt-1 h-5 w-16" />}
+        </span>
+        <span className="block truncate text-[11px] text-stone-500">
+          {data?.ciro != null && data.hedefToplam > 0 ? `hedef %${yuzde(data.ciro, data.hedefToplam)}` : 'şu ana kadar'}
+        </span>
+      </Link>
+      <Link to="/vardiya" className={tile}>
+        <span className="block text-[11px] font-medium text-stone-500">Yarın</span>
+        <span className={`block text-base font-bold tabular-nums ${tomorrowOk ? 'text-emerald-700' : 'text-amber-700'}`}>{tomorrowLabel}</span>
+        <span className="block truncate text-[11px] text-stone-500">stand atandı</span>
+      </Link>
+      <Link to="/harcama" className={tile}>
+        <span className="block text-[11px] font-medium text-stone-500">Ödemeler</span>
+        <span className={`block text-base font-bold tabular-nums ${data?.overdue ? 'text-red-700' : 'text-emerald-700'}`}>
+          {data ? data.overdue : <Skeleton className="mt-1 h-5 w-8" />}
+        </span>
+        <span className="block truncate text-[11px] text-stone-500">{data?.overdue ? 'gecikmiş' : 'gecikme yok'}</span>
+      </Link>
+    </div>
   )
 }

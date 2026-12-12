@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
+import { deleteWithUndo } from '../lib/undo'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
 import { useToast } from '../components/toast'
@@ -756,10 +757,20 @@ function EmployeeEntry({
 
   async function remove(table: 'employee_bonuses' | 'employee_advances', id: string) {
     setBusy(true)
-    const { error } = await supabase.from(table).delete().eq('id', id)
-    if (error) setError(errorMessage(error))
+    const { error, restore } = await deleteWithUndo(table, id)
+    if (error) setError(error)
     else {
-      toast(table === 'employee_bonuses' ? 'Prim silindi' : 'Avans silindi')
+      toast(table === 'employee_bonuses' ? 'Prim silindi' : 'Avans silindi', 'success', {
+          label: 'Geri al',
+          run: async () => {
+            const e = await restore()
+            if (e) setError(e)
+            else {
+              onChanged()
+              toast('Geri alındı')
+            }
+          },
+        })
       onChanged()
     }
     setBusy(false)

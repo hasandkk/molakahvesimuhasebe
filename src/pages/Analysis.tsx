@@ -43,6 +43,11 @@ async function load(): Promise<Data> {
   return data
 }
 
+// Aşağı çekip yenileyince önbellek boşalsın (useQuery ardından yeniden çeker)
+window.addEventListener('app:refresh', () => {
+  cache = null
+}, { capture: true })
+
 async function fetchData(): Promise<Data> {
   const day = today()
   const range = yuklemeAraligi(day)
@@ -87,9 +92,9 @@ export default function Analysis() {
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: 'karsilastir', label: 'Karşılaştırma' },
+          { id: 'karsilastir', label: 'Karşılaştır' },
           { id: 'calisan', label: 'Çalışanlar' },
-          { id: 'oneri', label: 'Prim önerileri' },
+          { id: 'oneri', label: 'Prim önerisi' },
         ]}
       />
 

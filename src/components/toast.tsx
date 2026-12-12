@@ -9,8 +9,10 @@ import type { ReactNode } from 'react'
  * kalır — onları kaçırmamak gerekir.
  */
 type ToastTone = 'success' | 'info'
-type ToastItem = { id: number; text: string; tone: ToastTone }
-type ToastFn = (text: string, tone?: ToastTone) => void
+type ToastAction = { label: string; run: () => void | Promise<void> }
+type ToastItem = { id: number; text: string; tone: ToastTone; action?: ToastAction }
+/** action verilirse bant 6 sn kalır ve bir düğme taşır (ör. "Geri al") */
+type ToastFn = (text: string, tone?: ToastTone, action?: ToastAction) => void
 
 const ToastContext = createContext<ToastFn>(() => {})
 
@@ -22,10 +24,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [item, setItem] = useState<ToastItem | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const show = useCallback<ToastFn>((text, tone = 'success') => {
+  const show = useCallback<ToastFn>((text, tone = 'success', action) => {
     clearTimeout(timer.current)
-    setItem({ id: Date.now(), text, tone })
-    timer.current = setTimeout(() => setItem(null), 2600)
+    setItem({ id: Date.now(), text, tone, action })
+    timer.current = setTimeout(() => setItem(null), action ? 6000 : 2600)
   }, [])
 
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -41,7 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             role="status"
-            onClick={() => setItem(null)}
+            onClick={() => !item.action && setItem(null)}
             className={`toast-in pointer-events-auto flex max-w-sm items-center gap-2 rounded-2xl px-4 py-3 text-sm font-medium text-onbrand shadow-lg ${
               item.tone === 'success' ? 'bg-[#047857]' : 'bg-[#292524]'
             }`}
@@ -49,7 +51,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#ffffff33] text-xs">
               {item.tone === 'success' ? '✓' : 'i'}
             </span>
-            {item.text}
+            <span className="min-w-0 flex-1">{item.text}</span>
+            {item.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  const a = item.action!
+                  setItem(null)
+                  void a.run()
+                }}
+                className="-my-1 -mr-1 shrink-0 rounded-xl bg-[#ffffff2e] px-3 py-1.5 text-sm font-semibold"
+              >
+                {item.action.label}
+              </button>
+            )}
           </div>
         )}
       </div>

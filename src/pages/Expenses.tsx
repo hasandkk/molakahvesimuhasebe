@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { deleteWithUndo } from '../lib/undo'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/errors'
@@ -386,10 +387,20 @@ function DueRow({
   async function remove() {
     if (!item.payment) return
     setBusy(true)
-    const { error } = await supabase.from('payments').delete().eq('id', item.payment.id)
+    const { error, restore } = await deleteWithUndo('payments', item.payment.id)
     setBusy(false)
-    if (error) return setError(errorMessage(error))
-    toast('Kayıt silindi')
+    if (error) return setError(error)
+    toast('Kayıt silindi', 'success', {
+          label: 'Geri al',
+          run: async () => {
+            const e = await restore()
+            if (e) setError(e)
+            else {
+              onChanged()
+              toast('Geri alındı')
+            }
+          },
+        })
     onChanged()
   }
 
@@ -649,9 +660,9 @@ function AddCard({ stands, defaultDate, onAdded }: { stands: Stand[]; defaultDat
         active={kind}
         onChange={setKind}
         tabs={[
-          { id: 'harcama', label: 'Harcama (ödendi)' },
+          { id: 'harcama', label: 'Harcama' },
           { id: 'planli', label: 'İleri tarihli' },
-          { id: 'duzenli', label: 'Düzenli (kira, maaş)' },
+          { id: 'duzenli', label: 'Düzenli' },
         ]}
       />
       <p className="mt-2 text-xs text-stone-500">
@@ -902,10 +913,20 @@ function RecurringRow({
 
   async function remove() {
     setBusy(true)
-    const { error } = await supabase.from('recurring_payments').delete().eq('id', r.id)
+    const { error, restore } = await deleteWithUndo('recurring_payments', r.id)
     setBusy(false)
-    if (error) return setError(errorMessage(error))
-    toast(`${r.name} silindi (geçmiş ödemeler duruyor)`)
+    if (error) return setError(error)
+    toast(`${r.name} silindi (geçmiş ödemeler duruyor)`, 'success', {
+          label: 'Geri al',
+          run: async () => {
+            const e = await restore()
+            if (e) setError(e)
+            else {
+              onChanged()
+              toast('Geri alındı')
+            }
+          },
+        })
     onChanged()
   }
 

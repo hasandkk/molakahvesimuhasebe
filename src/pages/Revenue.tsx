@@ -4,6 +4,7 @@ import { money, qty } from '../lib/format'
 import { byProduct, fetchPosSales, PosError, titleCase, totals, type PosResult } from '../lib/benimpos'
 import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, type EkipVardiya } from '../lib/ciroEkip'
 import { fetchShifts } from '../lib/gunSonu'
+import { useOnRefresh } from '../lib/refresh'
 import { useToast } from '../components/toast'
 import { HedefBar, HedefCard } from '../components/HedefCard'
 import { yuzde } from '../lib/hedef'
@@ -90,6 +91,8 @@ export default function Revenue() {
     }
   }, [isToday, load])
 
+  useOnRefresh(() => void load())
+
   const sales = useMemo(() => data?.sales ?? [], [data])
   const sum = useMemo(() => totals(sales), [sales])
   const pencere = useMemo(
@@ -137,9 +140,9 @@ export default function Revenue() {
         active={preset}
         onChange={setPreset}
         tabs={[
-          { id: 'gun', label: 'Bütün gün' },
-          { id: 'sabah', label: 'Sabah 08–15:30' },
-          { id: 'aksam', label: 'Akşam 15:30–' },
+          { id: 'gun', label: 'Tüm gün' },
+          { id: 'sabah', label: 'Sabah' },
+          { id: 'aksam', label: 'Akşam' },
           { id: 'ozel', label: 'Özel saat' },
         ]}
       />

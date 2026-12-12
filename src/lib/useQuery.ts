@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage } from './errors'
+import { useOnRefresh } from './refresh'
 
 type State<T> = {
   data: T | null
@@ -35,6 +36,9 @@ export function useQuery<T>(fetcher: () => Promise<T>, deps: unknown[]) {
     void run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
+
+  // Aşağı çekip yenileme
+  useOnRefresh(() => void run())
 
   return { ...state, reload: run }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Button, ErrorBox } from '../components/ui'
 import { LogoBadge } from '../components/Logo'
@@ -20,6 +21,22 @@ const SUGGESTIONS = [
   'Dün stand stand ciro',
   'Bu hafta en çok satan 3 kişi',
 ]
+
+/** Asistan başka bir ekrandaki düğmeyle açıldıysa o ekrana uygun sorular önce gelir */
+const CONTEXT: [string, string[]][] = [
+  ['/vardiya', ['Bugün kim hangi standda?', 'Yarın kimler çalışıyor?', 'Bu hafta en çok vardiya yapan kim?']],
+  ['/ciro', ['Şu an ciro sıralaması', 'Dün bu saate göre nasılız?', 'Bugün saat saat ciro']],
+  ['/maas', ['Bu hafta en çok satan 3 kişi', "Bugün 10'dan fazla 1kg satan var mı?", 'Bu hafta kim kaç vardiya yaptı?']],
+  ['/stok', ['Bugün hangi üründen kaç tane satıldı?', 'Bu hafta 250g ve 1kg satışları']],
+  ['/karsilastirma', ['Bana prim öner', 'Geçen haftaya göre hangi stand düştü?', 'Bu ay en iyi gün hangisiydi?']],
+  ['/ekip', ['Bu hafta en çok satan 3 kişi', 'Bu hafta kim kaç vardiya yaptı?']],
+  ['/harcama', ['Bu ayki ciro ne kadar?', 'Dün stand stand ciro']],
+]
+
+function suggestionsFor(from: string | undefined) {
+  const ctx = from ? CONTEXT.find(([p]) => from.startsWith(p))?.[1] ?? [] : []
+  return [...new Set([...ctx, ...SUGGESTIONS])]
+}
 
 const STORE_KEY = 'mola-asistan-sohbet'
 
@@ -80,6 +97,8 @@ function getSpeech(): SpeechCtor | null {
 const plain = (text: string) => text.replace(/\*\*([^*]+)\*\*/g, '$1')
 
 export default function Assistant() {
+  const from = (useLocation().state as { from?: string } | null)?.from
+  const suggestions = suggestionsFor(from)
   const toast = useToast()
   const [messages, setMessages] = useState<Msg[]>(loadHistory)
   const [input, setInput] = useState('')
@@ -161,7 +180,7 @@ export default function Assistant() {
               <p>Ciro, satış, prim… ne merak ediyorsan sor. Örneğin:</p>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
+              {suggestions.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -216,7 +235,7 @@ export default function Assistant() {
 
       {messages.length > 0 && !busy && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-          {SUGGESTIONS.slice(0, 4).map((s) => (
+          {suggestions.slice(0, 4).map((s) => (
             <button
               key={s}
               type="button"

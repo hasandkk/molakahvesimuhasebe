@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { deleteWithUndo } from '../lib/undo'
 import { supabase } from '../lib/supabase'
 import { useQuery } from '../lib/useQuery'
 import { fetchActiveEmployees, fetchActiveStands, fetchAllEmployees } from '../lib/refData'
@@ -255,7 +256,25 @@ export default function Shifts() {
   }
 
   async function removeAssignment(id: string) {
-    await run(async () => supabase.from('shift_assignments').delete().eq('id', id), 'Vardiyadan çıkarıldı')
+    setBusy(true)
+    setActionError(null)
+    const { error, restore } = await deleteWithUndo('shift_assignments', id)
+    if (error) setActionError(error)
+    else {
+      await reload()
+      toast('Vardiyadan çıkarıldı', 'success', {
+          label: 'Geri al',
+          run: async () => {
+            const e = await restore()
+            if (e) setActionError(e)
+            else {
+              await reload()
+              toast('Geri alındı')
+            }
+          },
+        })
+    }
+    setBusy(false)
   }
 
   async function changeGroupTime(group: Group, field: keyof Times, value: string) {
