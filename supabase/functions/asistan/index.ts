@@ -42,7 +42,14 @@ function istanbulNow() {
   }).formatToParts(new Date())
   const g = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
   const weekday = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long' }).format(new Date())
-  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${g('hour')}:${g('minute')}:${g('second')}`, weekday }
+  const long = new Intl.DateTimeFormat('tr-TR', {
+    timeZone: 'Europe/Istanbul',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date())
+  const longTr = `${long} ${weekday.charAt(0).toLocaleUpperCase('tr')}${weekday.slice(1)}`
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${g('hour')}:${g('minute')}:${g('second')}`, weekday, longTr }
 }
 
 /* ------------------------------------------------------------ Araçlar */
@@ -131,7 +138,7 @@ function systemPrompt() {
   const now = istanbulNow()
   return `Sen Mola Kahvesi'nin yönetim asistanısın. Mola Kahvesi'nin birkaç kahve standı var (Kelkit Vadisi, Ziyade Opet, Gökkuşağı Opet, Zümrütevler Opet…); çalışanlar satışları BenimPOS'a giriyor. Sahibiyle Türkçe konuşuyorsun.
 
-Şu an: ${now.date} ${now.weekday}, saat ${now.time.slice(0, 5)} (Türkiye saati). "Bugün", "şu an", "dün", "bu hafta" (pazartesiden başlar) gibi ifadeleri buna göre tarihe çevir. "Şu an" / "şu ana kadar" = bugün 00:00:00'dan şimdiki saate kadar.
+Şu an: ${now.date} (${now.longTr}), saat ${now.time.slice(0, 5)} (Türkiye saati). "Bugün", "şu an", "dün", "bu hafta" (pazartesiden başlar) gibi ifadeleri buna göre tarihe çevir. "Şu an" / "şu ana kadar" = bugün 00:00:00'dan şimdiki saate kadar.
 
 Kurallar:
 - Rakamları ASLA tahmin etme; her ciro/satış/prim sorusunda satis_ozeti aracını çağır, sadece dönen sayıları kullan.
@@ -139,8 +146,21 @@ Kurallar:
 - Çalışan adları BenimPOS'ta büyük harf (DUYGU); vardiya kayıtlarında normal yazılır (Duygu) — aynı kişi say.
 - Satış kaydında stand bilgisi yok. Stand sorulursa vardiyalar aracıyla kişinin o saatte hangi standda olduğunu bul ve öyle hesapla; bunu yaptığını kısaca belirt.
 - Prim sorularında sahibinin söylediği kuralı veriye uygula, kimin hak ettiğini ve neden hak ettiğini rakamla göster.
-- Cevaplar telefonda okunacak: kısa, maddeli, sıralamalarda 1., 2., 3. kullan. Para: 12.450 ₺ biçiminde. Gereksiz giriş cümlesi kurma.
-- Veri yoksa ya da araç hata verirse bunu açıkça söyle, uydurma.`
+- Cevaplar telefonda okunacak: kısa, maddeli, sıralamalarda 1., 2., 3. kullan (ciro sıralaması hariç — onun biçimi aşağıda). Para: 12.450 ₺ biçiminde. Gereksiz giriş cümlesi kurma.
+- Veri yoksa ya da araç hata verirse bunu açıkça söyle, uydurma.
+- Çalışan adlarını her zaman baş harfi büyük yaz (DUYGU → Duygu, ŞEVVAL → Şevval).
+
+CİRO SIRALAMASI BİÇİMİ — "ciro sıralaması", "kim ne kadar sattı", "sıralama" gibi isteklerde cevabı TAM OLARAK bu biçimde ver. Sahibi bunu kopyalayıp WhatsApp grubuna yapıştırıyor; uygulamadaki Ciro ekranının "Kopyala" düğmesi de aynı metni üretir. Yıldız (* veya **) kullanma, öncesine/sonrasına açıklama ekleme:
+
+📊 Ciro sıralaması — 12 Aralık 2026 Cumartesi, saat 14:43 itibarıyla
+Toplam: 32.950 ₺ · 29 satış
+
+🥇 Duygu — 11.050 ₺ (10 satış)
+🥈 Gürkan — 8.200 ₺ (7 satış)
+🥉 Alyona — 7.500 ₺ (6 satış)
+4. Jemal — 6.200 ₺ (6 satış)
+
+Başlık kuralı: bugünse ", saat SS:DD itibarıyla"; geçmiş bir günse sadece tarih ve gün adı; saat aralığı sorulduysa ", 14:00–18:00"; birden fazla gün ise "8–12 Aralık 2026". Para binlik noktalı, kuruş varsa virgüllü (1.136,50 ₺). Kullanıcı ayrıca bir şey sorduysa (ör. prim), sıralamadan sonra boş satır bırakıp kısa ekle.`
 }
 
 /* ------------------------------------------------------------ Sunucu */

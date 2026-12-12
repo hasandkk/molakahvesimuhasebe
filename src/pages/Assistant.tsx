@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { supabase } from '../lib/supabase'
 import { Button, ErrorBox } from '../components/ui'
 import { LogoBadge } from '../components/Logo'
+import { useToast } from '../components/toast'
 
 /**
  * Mola asistanı — Gemini ile sohbet. Veriyi sunucudaki "asistan" fonksiyonu
@@ -75,7 +76,11 @@ function getSpeech(): SpeechCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
+/** Kopyalarken **kalın** işaretlerini at; WhatsApp'a temiz metin gitsin. */
+const plain = (text: string) => text.replace(/\*\*([^*]+)\*\*/g, '$1')
+
 export default function Assistant() {
+  const toast = useToast()
   const [messages, setMessages] = useState<Msg[]>(loadHistory)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -178,8 +183,22 @@ export default function Assistant() {
           ) : (
             <div key={i} className="flex items-start gap-2">
               <LogoBadge className="mt-0.5 h-7 w-7" />
-              <div className="max-w-[88%] rounded-2xl rounded-tl-md border border-stone-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-stone-800 shadow-sm">
-                {renderText(m.text)}
+              <div className="max-w-[88%]">
+                <div className="rounded-2xl rounded-tl-md border border-stone-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-stone-800 shadow-sm">
+                  {renderText(m.text)}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(plain(m.text))
+                      .then(() => toast('Kopyalandı — gruba yapıştırabilirsin'))
+                      .catch(() => toast('Kopyalanamadı', 'info'))
+                  }
+                  className="mt-1 px-1 text-xs font-medium text-stone-500 active:text-brand-700"
+                >
+                  ⧉ Kopyala
+                </button>
               </div>
             </div>
           ),

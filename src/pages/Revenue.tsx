@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatLong, today } from '../lib/date'
 import { money, qty } from '../lib/format'
-import { byProduct, byStaff, fetchPosSales, PosError, totals, type PosResult } from '../lib/benimpos'
+import { byProduct, byStaff, fetchPosSales, PosError, rankingText, titleCase, totals, type PosResult } from '../lib/benimpos'
+import { useToast } from '../components/toast'
 import { Avatar, Button, Card, DateNav, Empty, ErrorBox, Spinner, Stat, Tabs, TimeInput } from '../components/ui'
 
 /**
@@ -26,6 +27,7 @@ function nowHHMM() {
 }
 
 export default function Revenue() {
+  const toast = useToast()
   const [date, setDate] = useState(today())
   const [preset, setPreset] = useState<Preset>('gun')
   const [start, setStart] = useState('14:00')
@@ -82,6 +84,19 @@ export default function Revenue() {
   const staff = useMemo(() => byStaff(sales), [sales])
   const products = useMemo(() => byProduct(sales), [sales])
   const top = staff[0]?.revenue ?? 0
+
+  async function copyRanking() {
+    const toLabel = to === '23:59' ? '24:00' : to
+    const range =
+      preset !== 'gun' ? `, ${from}–${toLabel}` : isToday ? `, saat ${nowHHMM()} itibarıyla` : ''
+    const period = `${formatLong(date)}${range}`
+    try {
+      await navigator.clipboard.writeText(rankingText(sales, period))
+      toast('Sıralama kopyalandı — gruba yapıştırabilirsin')
+    } catch {
+      toast('Kopyalanamadı', 'info')
+    }
+  }
 
   const updated = data ? new Date(data.fetchedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : null
 
@@ -158,7 +173,16 @@ export default function Revenue() {
           />
 
           {tab === 'kisi' ? (
-            <Card title="Ciro sıralaması">
+            <Card
+              title="Ciro sıralaması"
+              action={
+                staff.length > 0 ? (
+                  <Button size="sm" variant="secondary" onClick={() => void copyRanking()}>
+                    Kopyala
+                  </Button>
+                ) : undefined
+              }
+            >
               {staff.length === 0 ? (
                 <Empty>Bu aralıkta satış yok.</Empty>
               ) : (
@@ -167,9 +191,9 @@ export default function Revenue() {
                     <li key={s.staffId} className="py-2.5">
                       <div className="flex items-center gap-3">
                         <span className="w-6 shrink-0 text-center text-lg">{['🥇', '🥈', '🥉'][i] ?? <span className="text-sm text-stone-400">{i + 1}</span>}</span>
-                        <Avatar name={s.name} size="sm" />
+                        <Avatar name={titleCase(s.name)} size="sm" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-stone-900">{s.name}</span>
+                          <span className="block truncate text-sm font-semibold text-stone-900">{titleCase(s.name)}</span>
                           <span className="block text-xs text-stone-500">
                             {s.sales} satış · {qty(s.items)} ürün · son {s.lastTime.slice(11, 16)}
                           </span>
