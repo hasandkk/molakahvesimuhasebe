@@ -1,0 +1,5360 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "BenimPOS API",
+  "version": "1.3.1",
+  "description": "BenimPOS API ile ürün, stok, müşteri, satış, tedarikçi ve gelir-gider verilerinize kendi yazılımınızdan erişebilir; e-ticaret sitenizi, pazaryeri entegrasyonunuzu ya da muhasebe yazılımınızı BenimPOS'a bağlayabilirsiniz.\n\n## Başlarken\n\n1. BenimPOS'ta **Entegrasyonlar > API Entegrasyonu** satırından modülü etkinleştirin. **Mağaza kodu** (`Branch-ID`), **Api Key** ve **Secret Key** bu ekranda görünür.\n2. Bütün istekleri **`https://dev.benimpos.com`** adresine gönderin (örneğin `https://dev.benimpos.com/api/products`).\n3. Ayrı bir deneme ortamı yoktur: istekler mağazanızın gerçek verisini okur ve değiştirir. Entegrasyonu geliştirirken aşağıdaki ortak test hesabını kullanın, kendi hesabınıza ancak entegrasyon hazır olunca geçin.\n\n<!--TEST_HESABI-->\n\n### Bu sayfadaki Dene düğmesi\n\n- Test hesabının anahtarlarıyla bütün işlemler denenebilir.\n- Kendi anahtarlarınızla yalnız okuma işlemleri (listeleme ve sorgulama) çalışır. Ekleme, güncelleme, silme, satış ve ödeme işlemleri bu sayfadan kendi hesabınıza gönderilmez.\n\n## Kimlik doğrulama\n\nHer istekte üç HTTP başlığı gönderilir:\n\n| Başlık | Açıklama |\n|---|---|\n| `Branch-ID` | Mağaza kodu (örn. `U123456789`) |\n| `Api-Key` | Api Key |\n| `Secret-Key` | Secret Key |\n\nBaşlık adları büyük-küçük harfe duyarlı değildir. Eski entegrasyonlardaki `branch_id`, `api_key`, `secret_key` yazımları da kabul edilir; ancak bazı sunucu ve proxy'ler alt çizgi (`_`) içeren başlıkları sildiği için yeni entegrasyonlarda tire'li yazımı kullanın. Anahtarlar sorgu dizesinde (`?`) ya da gövdede gönderilmez.\n\nAnahtarlarınızı tarayıcıda çalışan koda (JavaScript) yazmayın; istekleri kendi sunucunuzdan gönderin.\n\n## İstek biçimi\n\nBütün işlemler `POST` ile, `Content-Type: application/json` gövdesiyle yapılır. Hangi işlemin yapılacağını gövdedeki `processType` alanı belirler:\n\n```json\n{\n  \"processType\": \"list\",\n  \"page\": 1,\n  \"limit\": 100,\n  \"data\": { }\n}\n```\n\n- `page` ve `limit` gövdenin kök düzeyindedir; işleme özel alanlar `data` içinde gönderilir (her işlemin açıklamasında belirtilmiştir).\n- Gövde en fazla **2 MB** olabilir.\n- Bu sayfadaki adreslerin sonundaki `#list`, `#create` gibi ekler yalnız işlemleri ayırt etmek içindir; sunucuya gönderilmez. İsteği her zaman `/api/products`, `/api/sales` gibi adrese gönderin.\n\n## Yanıt biçimi\n\nBaşarılı yanıtlar `\"status\": true`, hatalı yanıtlar `\"status\": false` ve bir `message` içerir:\n\n```json\n{ \"status\": false, \"message\": \"Mağaza kodu ile Api ve Secret Key'ler uyuşmuyor.\" }\n```\n\n- Yanıtlarda Türkçe karakterler `\\u0130` biçiminde kaçışlı gelir; her JSON kütüphanesi bunu doğru çözer.\n- Bazı sayısal alanlar (toplam kayıt sayısı, `quantity` gibi) metin olarak dönebilir; alan açıklamalarında belirtilmiştir. Sayıları okurken metin ve sayı biçimini birlikte kabul edin.\n\n## Hata kodları\n\n| HTTP | Anlamı | Ne yapmalı |\n|---|---|---|\n| 400 | Geçersiz istek ya da doğrulama hatası | Mesajı okuyup isteği düzeltin. **Tekrar denemeyin.** |\n| 401 | Mağaza kodu, Api Key ya da Secret Key hatalı | Anahtarları kontrol edin. Aynı hatalı anahtar çifti 60 sn boyunca reddedilmeye devam eder. |\n| 403 | API modül süresi doldu | BenimPOS > Entegrasyonlar'dan süreyi uzatın. |\n| 404 | `processType` gönderilmedi | Gövdeye `processType` ekleyin. |\n| 409 | Aynı kayıt zaten var (ör. aynı alış faturası) | Yeni kayıt oluşmadı; tekrar göndermeyin. |\n| 413 | İstek gövdesi 2 MB'tan büyük | Veriyi parçalara bölün. |\n| 422 | Faturadaki ürünler bulunamadı | Ürünleri açın ya da `createMissingProducts` gönderin. |\n| 429 | İstek limiti aşıldı ya da erişim durduruldu | `Retry-After` başlığındaki süre kadar bekleyin. |\n| 500 | Kimlik başlıkları eksik ya da sunucu hatası | Başlıkları kontrol edin; `X-BP-Missing` başlığı eksik alanı söyler. |\n| 503 | Servis geçici olarak yanıt veremiyor | `Retry-After` kadar bekleyip tekrar deneyin. |\n\nBazı hata yanıtlarında `X-BP-Error` başlığı hatanın kısa kodunu taşır (`DUPLICATE_INVOICE`, `UNKNOWN_PRODUCTS`, `SAVE_FAILED`, `SUSPENDED` gibi). `X-BP-Ref` başlığı varsa destek ekibine bu değeri iletin.\n\n## İstek limitleri\n\nHer istek, işleme göre belirli bir **puan** harcar (her işlemin açıklamasında yazar). Varsayılan limitler:\n\n| Limit | Değer |\n|---|---|\n| Saniyede istek | 10 |\n| Dakikada puan | 3.000 |\n| Günde puan | 800.000 |\n\nLimitler değişebilir; her yanıttaki başlıkları esas alın:\n\n| Başlık | Açıklama |\n|---|---|\n| `X-RateLimit-Limit` | Dakikalık puan limitiniz |\n| `X-RateLimit-Remaining` | Bu dakika kalan puan |\n| `X-RateLimit-Reset` | Dakikanın bitmesine kalan saniye |\n| `X-RateLimit-Cost` | Bu isteğin harcadığı puan |\n\nLimit aşılırsa **429** döner ve `Retry-After` başlığı beklenecek saniyeyi verir. `X-RateLimit-Scope` başlığı hangi limitin aşıldığını gösterir (`second`, `minute`, `ip`, `day`).\n\n## Tekrar deneme kuralları\n\nBaşarısız istekleri aralıksız ve sınırsız tekrar göndermek hesabınızın geçici olarak durdurulmasına yol açar. Lütfen şu kurallara uyun:\n\n- **400, 401, 403, 404, 409, 413, 422** kalıcı hatalardır: aynı isteği **tekrar göndermeyin**, önce sorunu giderin.\n- **429 ve 503**: `Retry-After` başlığındaki süre kadar bekleyin.\n- Bağlantı hatası, zaman aşımı ve **500**: artan aralıklarla (örneğin 1 dk, 5 dk, 30 dk) en fazla birkaç kez deneyin, sonra durup kaydı hata listesine alın.\n- Bir kayıt başarısız oldu diye bütün aktarımı baştan başlatmayın.\n- `X-BP-Error: SUSPENDED` yanıtı alırsanız istek göndermeyi durdurun ve destek ile iletişime geçin.\n- Kısa sürede çok sayıda hatalı anahtarla istek gönderen IP adresi 30 dakika engellenir.\n\n### Aynı kaydı iki kez oluşturmamak\n\n- **Satış:** `data.externalRef` alanına kendi sipariş numaranızı yazın. Aynı `externalRef` ile gelen ikinci istek yeni satış oluşturmaz, ilk satışın kodunu döner (`X-BP-Idempotent: replay`). `externalRef` göndermezseniz her tekrar yeni bir satış oluşturur ve stoğu yeniden düşer.\n- **Alış faturası:** Aynı tedarikçi, fatura no ve tarihle ikinci kez gönderilen fatura kaydedilmez (409).\n- **Müşteri:** `create` işlemi müşteri koduna göre çalışır; müşteri varsa günceller, yeni kayıt açmaz.\n- **Tahsilat / ödeme** (`addPayment`): tekrar korumasız çalışır; her istek yeni bir kayıt oluşturur. Başarılı yanıt aldıysanız aynı isteği tekrar göndermeyin.\n\n## Önbellek\n\nListeleme işlemlerinin yanıtları kısa süre önbellekte tutulur (süre her işlemde yazar). Bu sürede aynı istek aynı yanıtı döner; `X-Cache: HIT` başlığı bunu gösterir. Yanıtlardaki `ETag` değerini `If-None-Match` başlığıyla gönderirseniz veri değişmediyse **304** (boş gövde) döner. Önbellekten dönen yanıtlar da puan harcar.\n\n## Modül süresi\n\nAPI Entegrasyonu modülü yıllık olarak alınır. Başarılı yanıtlardaki `X-BP-Expires-At` başlığı modülün bitiş tarihini (`YYYY-MM-DD`) verir. Süre dolduktan sonra servisler 3 gün daha çalışır ve yanıtlarda `X-BP-Warning` başlığı döner; bu sürenin sonunda istekler **403** ile reddedilir. Süre, BenimPOS > Entegrasyonlar sayfasındaki **Süre Uzat** düğmesiyle uzatılır.\n\n## Destek\n\nSorularınız için: [entegrasyon@benimpos.com](mailto:entegrasyon@benimpos.com). Hata bildirirken isteğin zamanını, adresini, `processType` değerini ve yanıt başlıklarını (`X-BP-*`) ekleyin; anahtarlarınızı paylaşmayın.",
+  "contact": {
+   "name": "BenimPOS",
+   "email": "entegrasyon@benimpos.com",
+   "url": "https://www.benimpos.com"
+  }
+ },
+ "servers": [
+  {
+   "url": "https://dev.benimpos.com",
+   "description": "BenimPOS API"
+  }
+ ],
+ "security": [
+  {
+   "Branch-ID": [],
+   "Api-Key": [],
+   "Secret-Key": []
+  }
+ ],
+ "tags": [
+  {
+   "name": "Ürünler",
+   "description": "Ürün kartları, stok, alış faturaları ve alış hareketleri."
+  },
+  {
+   "name": "Müşteriler",
+   "description": "Müşteri kartları, müşteri hareketleri ve tahsilatlar."
+  },
+  {
+   "name": "Satışlar",
+   "description": "Satış oluşturma, listeleme ve iptal."
+  },
+  {
+   "name": "Tedarikçiler",
+   "description": "Tedarikçiler (firmalar), hesap ekstresi ve tedarikçiye ödeme."
+  },
+  {
+   "name": "Kategoriler",
+   "description": "Ürün kategorileri."
+  },
+  {
+   "name": "Ödeme tipleri",
+   "description": "Mağazada tanımlı ödeme tipleri."
+  },
+  {
+   "name": "Gelir-gider",
+   "description": "Gelir ve gider kayıtları."
+  }
+ ],
+ "paths": {
+  "/api/products#list": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Ürünleri listele",
+    "operationId": "products_list",
+    "description": "Ürünleri stok bilgisiyle sayfa sayfa döner. Sayfa başına en fazla 1000 ürün (`includeBranches` ile 200).\n\n- `quantity` ana mağazanın stoğudur. Şube stokları için `includeBranches: true` gönderin.\n- Filtreler: `onlineProducts` (online satıştakiler), `variantProducts` (varyantlılar), `inStockProducts` (stoğu 0'dan büyük olanlar).\n- Sıralama: `orderByColumn` = `barcode` (varsayılan), `name`, `salePrice1`, `salePrice2`, `buyingPrice`.\n\n**Maliyet:** 15 puan; `includeBranches` ile 90, `inStockProducts` ile 60. **Önbellek:** 60 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "list"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 1000,
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "orderByColumn": {
+          "type": "string",
+          "enum": [
+           "barcode",
+           "name",
+           "salePrice1",
+           "salePrice2",
+           "buyingPrice"
+          ],
+          "default": "barcode"
+         },
+         "orderByType": {
+          "type": "string",
+          "description": "Sıralama yönü. Yalnız tam olarak `\"ASC\"` artan sıralar; başka her değer (`\"asc\"` dahil) azalan sıralar.",
+          "enum": [
+           "ASC",
+           "DESC"
+          ],
+          "default": "ASC"
+         },
+         "includeBranches": {
+          "type": "boolean",
+          "description": "Şube stoklarını da getir (sayfa başına en fazla 200 ürün).",
+          "default": false
+         },
+         "onlineProducts": {
+          "type": "boolean",
+          "default": false
+         },
+         "variantProducts": {
+          "type": "boolean",
+          "default": false
+         },
+         "inStockProducts": {
+          "type": "boolean",
+          "default": false
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "basit": {
+         "summary": "İlk sayfa",
+         "value": {
+          "processType": "list",
+          "page": 1,
+          "limit": 100
+         }
+        },
+        "sube": {
+         "summary": "Şube stoklarıyla, ada göre",
+         "value": {
+          "processType": "list",
+          "page": 1,
+          "orderByColumn": "name",
+          "orderByType": "ASC",
+          "includeBranches": true
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalProductsCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "barcode": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "salePrice1": {
+              "type": "number"
+             },
+             "salePrice2": {
+              "type": "number"
+             },
+             "buyingPrice": {
+              "type": "number"
+             },
+             "salePrice1Currency": {
+              "type": "string",
+              "example": "TRY"
+             },
+             "salePrice2Currency": {
+              "type": "string"
+             },
+             "buyingPriceCurrency": {
+              "type": "string"
+             },
+             "quantity": {
+              "type": "string",
+              "description": "Ana mağaza stoğu, 3 ondalıklı metin (örn. `\"7.000\"`). Eksi olabilir."
+             },
+             "taxRate": {
+              "type": [
+               "number",
+               "string"
+              ],
+              "description": "KDV oranı (%)."
+             },
+             "stockCode": {
+              "type": "string"
+             },
+             "categoryID": {
+              "type": [
+               "number",
+               "string"
+              ],
+              "description": "Kategori kimliği. Kategorisiz ürünlerde `0`."
+             },
+             "categoryName": {
+              "type": "string"
+             },
+             "image": {
+              "type": "string",
+              "description": "Görsel adresi."
+             },
+             "criticalQuantity": {
+              "type": [
+               "number",
+               "string"
+              ],
+              "description": "Kritik stok seviyesi."
+             },
+             "origin": {
+              "type": "string",
+              "description": "Menşei."
+             },
+             "unitValue": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "Birim adı."
+             },
+             "updatedDate": {
+              "type": "string",
+              "description": "Son fiyat değişikliği tarihi (YYYY-MM-DD)."
+             },
+             "lastQuantityChangeDate": {
+              "type": "string",
+              "description": "Son stok hareketinin tarihi. Hiç hareketi olmayan üründe bugünün tarihi döner."
+             },
+             "lastQuantityChangeTime": {
+              "type": "string",
+              "description": "Son stok hareketinin saati (HH:MM:SS)."
+             },
+             "note": {
+              "type": "string"
+             },
+             "isOnline": {
+              "type": "boolean"
+             },
+             "variantCode": {
+              "type": "string"
+             },
+             "variants": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "subVariantCode": {
+                 "type": "string"
+                },
+                "variantName": {
+                 "type": "string"
+                },
+                "variantValue": {
+                 "type": "string"
+                }
+               }
+              }
+             },
+             "quantityInBranches": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "branchID": {
+                 "type": "string"
+                },
+                "branchName": {
+                 "type": "string"
+                },
+                "quantity": {
+                 "type": "number"
+                }
+               }
+              },
+              "description": "Şube stokları. Yalnız `includeBranches: true` gönderildiğinde dolar."
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 742,
+         "totalProductsCount": "1484",
+         "data": [
+          {
+           "barcode": "8690504012345",
+           "name": "ÇAY 1 KG",
+           "salePrice1": 189.9,
+           "salePrice2": 179.9,
+           "buyingPrice": 142.5,
+           "salePrice1Currency": "TRY",
+           "salePrice2Currency": "TRY",
+           "buyingPriceCurrency": "TRY",
+           "quantity": "37.000",
+           "taxRate": "20",
+           "stockCode": "CAY-001",
+           "categoryID": "12",
+           "categoryName": "İÇECEK",
+           "image": "",
+           "criticalQuantity": "5",
+           "origin": "TR",
+           "unitValue": "Adet",
+           "updatedDate": "2026-10-01",
+           "lastQuantityChangeDate": "2026-10-18",
+           "lastQuantityChangeTime": "14:22:05",
+           "note": "",
+           "isOnline": false,
+           "variantCode": "",
+           "variants": [],
+           "quantityInBranches": [
+            {
+             "branchID": "U123456789",
+             "branchName": "Merkez",
+             "quantity": 37
+            },
+            {
+             "branchID": "U987654321",
+             "branchName": "Şube 2",
+             "quantity": 12.5
+            }
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/products#stockChanges": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Stoğu veya fiyatı değişen ürünler",
+    "operationId": "products_stockChanges",
+    "description": "Belirli bir zamandan sonra **stoğu veya fiyatı değişen** ürünleri döner. Pazaryeri ve e-ticaret sitesine stok gönderen entegrasyonlar için: bütün ürünleri sürekli taramak yerine bu ucu kullanın.\n\n- İlk istekte `since` göndermeyin; bütün ürünler gelir (sayfa sayfa).\n- Cevaptaki `serverTime` değerini saklayın ve bir sonraki istekte `since` olarak gönderin. Kendi saatinizi kullanmayın.\n- Değişiklik satış, satış iptali, iade, alış faturası, stok sayımı ve fiyat güncellemesinin hepsini kapsar.\n- Stok firma başına en fazla 30 saniyede bir yeniden hesaplanır. Dakikada bir sorgulamak yeterlidir.\n- Saat farklarına karşı 2 dakika geriden bakılır; aynı ürün art arda iki cevapta gelebilir. Gelen değeri olduğu gibi yazın.\n- Ürün kartından kaldırılan ürün `isActive: false` ve `quantity: 0` ile bir kez gelir.\n- `quantity` ana mağaza stoğudur ve sayı olarak döner (ondalıklı olabilir, eksi olabilir).\n\n**Maliyet:** 15 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "stockChanges"
+          ]
+         },
+         "since": {
+          "type": "string",
+          "description": "Bir önceki cevabın `serverTime` değeri. Biçim `YYYY-AA-GG SS:DD:ss`. Boş bırakılırsa bütün ürünler gelir.",
+          "example": "2026-10-25 14:00:00"
+         },
+         "onlineProducts": {
+          "type": "boolean",
+          "description": "Yalnız online satışta işaretli ürünler.",
+          "default": false
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar).",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 5000.",
+          "default": 1000,
+          "minimum": 1,
+          "maximum": 5000
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ilk": {
+         "summary": "İlk senkron",
+         "value": {
+          "processType": "stockChanges",
+          "onlineProducts": true
+         }
+        },
+        "sonraki": {
+         "summary": "Sonraki istekler",
+         "value": {
+          "processType": "stockChanges",
+          "since": "2026-10-25 14:00:00",
+          "onlineProducts": true
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "serverTime": {
+           "type": "string",
+           "description": "Bir sonraki istekte `since` olarak gönderin.",
+           "example": "2026-10-25 14:05:00"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number"
+          },
+          "totalCount": {
+           "type": "number"
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "barcode": {
+              "type": "string"
+             },
+             "quantity": {
+              "type": "number",
+              "description": "Ana mağaza stoğu."
+             },
+             "salePrice1": {
+              "type": "number"
+             },
+             "salePrice2": {
+              "type": "number"
+             },
+             "isActive": {
+              "type": "boolean",
+              "description": "Ürün kartı duruyor mu."
+             },
+             "isOnline": {
+              "type": "boolean",
+              "description": "Online satışta işaretli mi."
+             },
+             "changedAt": {
+              "type": "string",
+              "description": "Değişikliğin fark edildiği zaman.",
+              "example": "2026-10-25 14:03:30"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "`since` biçimi hatalı."
+     },
+     "503": {
+      "description": "Servis henüz açılmadı."
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/products#add": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Ürün ekle",
+    "operationId": "products_add",
+    "description": "Tek istekte en fazla 1000 ürün oluşturur. `barcode`, `name` ve `salePrice1` zorunludur.\n\n- Barkodu zaten kayıtlı olan, ek barkod olarak kullanılan ya da zorunlu alanı eksik ürünler **hata vermeden atlanır**; yanıttaki `addedProductsCount` ile gönderdiğiniz sayıyı karşılaştırın.\n- `quantity` gönderirseniz açılış stoğu olarak işlenir.\n- Kategori ve birim bu işlemle atanmaz.\n\n**Maliyet:** 15 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "add"
+          ]
+         },
+         "data": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "barcode": {
+             "type": "string",
+             "description": "Barkod. Ürünü tanımlar, sonradan değiştirilemez."
+            },
+            "name": {
+             "type": "string",
+             "description": "Ürün adı."
+            },
+            "salePrice1": {
+             "type": "number",
+             "description": "Satış fiyatı 1 (0 ya da büyük).",
+             "minimum": 0
+            },
+            "salePrice2": {
+             "type": "number",
+             "description": "Satış fiyatı 2.",
+             "default": 0
+            },
+            "buyingPrice": {
+             "type": "number",
+             "description": "Alış fiyatı.",
+             "default": 0
+            },
+            "salePrice1Currency": {
+             "type": "string",
+             "default": "TRY"
+            },
+            "salePrice2Currency": {
+             "type": "string",
+             "default": "TRY"
+            },
+            "buyingPriceCurrency": {
+             "type": "string",
+             "default": "TRY"
+            },
+            "taxRate": {
+             "type": "integer",
+             "description": "KDV oranı (%).",
+             "default": 20
+            },
+            "stockCode": {
+             "type": "string"
+            },
+            "criticalQuantity": {
+             "type": "number",
+             "default": 0
+            },
+            "origin": {
+             "type": "string"
+            },
+            "note": {
+             "type": "string"
+            },
+            "isOnline": {
+             "type": "boolean",
+             "description": "Online satışta gösterilsin mi. Güncellemede `1` ya da `0` gönderin."
+            },
+            "quantity": {
+             "type": "number",
+             "description": "Açılış stoğu.",
+             "default": 0
+            },
+            "image": {
+             "type": "string",
+             "description": "Görsel adresi (URL)."
+            }
+           },
+           "required": [
+            "barcode",
+            "name",
+            "salePrice1"
+           ]
+          },
+          "maxItems": 1000
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "İki ürün",
+         "value": {
+          "processType": "add",
+          "data": [
+           {
+            "barcode": "8690504012345",
+            "name": "ÇAY 1 KG",
+            "salePrice1": 189.9,
+            "buyingPrice": 142.5,
+            "taxRate": 20,
+            "quantity": 40,
+            "stockCode": "CAY-001"
+           },
+           {
+            "barcode": "8690504012352",
+            "name": "ÇAY 500 G",
+            "salePrice1": 99.9,
+            "taxRate": 20
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean"
+          },
+          "totalProductsCount": {
+           "type": "integer",
+           "description": "Gönderilen ürün sayısı."
+          },
+          "addedProductsCount": {
+           "type": "integer",
+           "description": "Eklenen ürün sayısı."
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "totalProductsCount": 2,
+         "addedProductsCount": 2
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "1000'den fazla ürün",
+          "value": {
+           "status": false,
+           "message": "Tek istekte en fazla 1000 ürün gönderebilirsiniz."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/products#update": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Ürün güncelle",
+    "operationId": "products_update",
+    "description": "Barkoda göre ürün bilgilerini günceller (en fazla 1000 ürün). Yalnız gönderdiğiniz alanlar değişir.\n\n- Güncellenebilen alanlar: `name`, `salePrice1`, `salePrice2`, `buyingPrice`, para birimleri, `criticalQuantity`, `taxRate`, `origin`, `stockCode`, `note`, `isOnline`.\n- Stok için `updateQuantity` işlemini kullanın. Barkod, görsel, kategori ve birim bu işlemle değişmez.\n- Bulunamayan barkodlar hata vermeden atlanır.\n- Değişiklikler masaüstü uygulamalara da gönderilir.\n\n**Maliyet:** 15 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "update"
+          ]
+         },
+         "data": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "barcode": {
+             "type": "string",
+             "description": "Barkod. Ürünü tanımlar, sonradan değiştirilemez."
+            },
+            "name": {
+             "type": "string",
+             "description": "Ürün adı."
+            },
+            "salePrice1": {
+             "type": "number",
+             "description": "Satış fiyatı 1 (0 ya da büyük).",
+             "minimum": 0
+            },
+            "salePrice2": {
+             "type": "number",
+             "description": "Satış fiyatı 2.",
+             "default": 0
+            },
+            "buyingPrice": {
+             "type": "number",
+             "description": "Alış fiyatı.",
+             "default": 0
+            },
+            "salePrice1Currency": {
+             "type": "string",
+             "default": "TRY"
+            },
+            "salePrice2Currency": {
+             "type": "string",
+             "default": "TRY"
+            },
+            "buyingPriceCurrency": {
+             "type": "string",
+             "default": "TRY"
+            },
+            "taxRate": {
+             "type": "integer",
+             "description": "KDV oranı (%).",
+             "default": 20
+            },
+            "stockCode": {
+             "type": "string"
+            },
+            "criticalQuantity": {
+             "type": "number",
+             "default": 0
+            },
+            "origin": {
+             "type": "string"
+            },
+            "note": {
+             "type": "string"
+            },
+            "isOnline": {
+             "type": "boolean",
+             "description": "Online satışta gösterilsin mi. Güncellemede `1` ya da `0` gönderin."
+            }
+           },
+           "required": [
+            "barcode"
+           ]
+          },
+          "maxItems": 1000
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Fiyat güncelle",
+         "value": {
+          "processType": "update",
+          "data": [
+           {
+            "barcode": "8690504012345",
+            "salePrice1": 199.9
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean"
+          },
+          "totalProductsCount": {
+           "type": "number"
+          },
+          "updatedProductsCount": {
+           "type": "number"
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "totalProductsCount": 1,
+         "updatedProductsCount": 1
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "1000'den fazla ürün",
+          "value": {
+           "status": false,
+           "message": "Tek istekte en fazla 1000 ürün gönderebilirsiniz."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/products#updateQuantity": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Stok miktarını ayarla",
+    "operationId": "products_updateQuantity",
+    "description": "Ana mağazanın stoğunu verdiğiniz miktara ayarlar (en fazla 1000 ürün). `quantity` eklenecek miktar değil, **olması gereken** stoktur.\n\n- Fark stok hareketi olarak kaydedilir: artışlar alış faturası listesinde `isSystemRecord: true` olarak, azalışlar satış listesinde `Etkisiz` ödeme tipli ve \"Servis ile stok eksiltme işlemi\" notlu satış olarak görünür.\n- Stoğu zaten o miktarda olan ürünler sayılmaz.\n\n**Maliyet:** 15 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "updateQuantity"
+          ]
+         },
+         "data": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "barcode": {
+             "type": "string"
+            },
+            "quantity": {
+             "type": "number",
+             "description": "Hedef stok (0 ya da büyük).",
+             "minimum": 0
+            }
+           },
+           "required": [
+            "barcode",
+            "quantity"
+           ]
+          },
+          "maxItems": 1000
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Stoğu 50 yap",
+         "value": {
+          "processType": "updateQuantity",
+          "data": [
+           {
+            "barcode": "8690504012345",
+            "quantity": 50
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean"
+          },
+          "totalProductsCount": {
+           "type": "number"
+          },
+          "updatedQuantityProductsCount": {
+           "type": "number"
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "totalProductsCount": 1,
+         "updatedQuantityProductsCount": 1
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "1000'den fazla ürün",
+          "value": {
+           "status": false,
+           "message": "Tek istekte en fazla 1000 ürün gönderebilirsiniz."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/products#delete": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Ürün sil",
+    "operationId": "products_delete",
+    "description": "Barkoda göre ürün kartlarını siler (en fazla 1000). Satış ve alış geçmişi silinmez. Silme masaüstü uygulamalara da gönderilir.\n\n**Maliyet:** 15 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "delete"
+          ]
+         },
+         "data": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "barcode": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "barcode"
+           ]
+          },
+          "maxItems": 1000
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Bir ürün",
+         "value": {
+          "processType": "delete",
+          "data": [
+           {
+            "barcode": "8690504012345"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean"
+          },
+          "totalProductsCount": {
+           "type": "number"
+          },
+          "deletedProductsCount": {
+           "type": "number"
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "totalProductsCount": 1,
+         "deletedProductsCount": 1
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "1000'den fazla ürün",
+          "value": {
+           "status": false,
+           "message": "Tek istekte en fazla 1000 ürün gönderebilirsiniz."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/products#createPurchaseInvoice": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Alış faturası oluştur",
+    "operationId": "products_createPurchaseInvoice",
+    "description": "Tedarikçiden alış faturası kaydeder: ürünler stoğa girer, alış fiyatları güncellenir; açık hesap faturada tutar tedarikçi hesabına borç yazılır.\n\n- **Tek parça kaydedilir:** satırlardan biri hatalıysa hiçbir şey kaydedilmez ve hata mesajı satır numarasını söyler.\n- **Tekrar koruması:** aynı tedarikçi, fatura no ve tarihle gönderilen fatura ikinci kez kaydedilmez (**409**).\n- Tedarikçi `firmID` (Tedarikçiler > listele) ya da `supplierTaxNumber` ile belirtilir. Açık hesap (`OPENACCOUNT`) faturada biri zorunludur.\n- `paymentType`: `OPENACCOUNT` (varsayılan), `CASH`, `CREDITCARD`, `NOEFFECT` ya da Ödeme tipleri servisindeki bir ödeme tipi ID'si.\n- Fatura iskontosu: `discountType` 1 = yüzde, 2 = tutar (KDV dahil).\n- BenimPOS'ta bulunmayan ürünler için `createMissingProducts: true` gönderin; aksi halde **422** döner.\n- `invoiceNo`, `barcode` ve `stockCode` büyük harfe çevrilir. En fazla 500 satır.\n- Alış fiyatı, BenimPOS'taki alış faturası kuralıyla güncellenir (Profil ayarına göre stoktaki maliyetle ağırlıklı ortalama ya da son fatura fiyatı).\n\n**Maliyet:** 45 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "createPurchaseInvoice"
+          ]
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "invoiceNo": {
+            "type": "string",
+            "description": "Fatura numarası (en fazla 50 karakter).",
+            "maxLength": 50
+           },
+           "invoiceDate": {
+            "type": "string",
+            "description": "Fatura tarihi. Varsayılan bugün (YYYY-MM-DD)."
+           },
+           "dispatchDate": {
+            "type": "string",
+            "description": "Sevk tarihi. Varsayılan fatura tarihi (YYYY-MM-DD)."
+           },
+           "waybillNo": {
+            "type": "string",
+            "description": "İrsaliye no."
+           },
+           "documentNo": {
+            "type": "string",
+            "description": "Belge no."
+           },
+           "note": {
+            "type": "string",
+            "maxLength": 500
+           },
+           "firmID": {
+            "type": "string",
+            "description": "Tedarikçi kimliği."
+           },
+           "supplierTaxNumber": {
+            "type": "string",
+            "description": "Tedarikçinin vergi numarası (`firmID` yerine)."
+           },
+           "paymentType": {
+            "type": "string",
+            "default": "OPENACCOUNT",
+            "examples": [
+             "OPENACCOUNT",
+             "CASH",
+             "CREDITCARD",
+             "NOEFFECT"
+            ]
+           },
+           "discountType": {
+            "type": "integer",
+            "description": "0 = yok, 1 = yüzde, 2 = tutar (KDV dahil).",
+            "enum": [
+             0,
+             1,
+             2
+            ],
+            "default": 0
+           },
+           "discountValue": {
+            "type": "number",
+            "default": 0,
+            "minimum": 0
+           },
+           "createMissingProducts": {
+            "type": "boolean",
+            "description": "Bulunamayan ürünleri aç.",
+            "default": false
+           },
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "barcode": {
+               "type": "string",
+               "description": "Barkod. `barcode` ya da `stockCode` zorunludur."
+              },
+              "stockCode": {
+               "type": "string",
+               "description": "Stok kodu. Barkodla ürün bulunamazsa kullanılır."
+              },
+              "quantity": {
+               "type": "number",
+               "description": "Miktar (0'dan büyük).",
+               "exclusiveMinimum": 0
+              },
+              "unitPrice": {
+               "type": "number",
+               "description": "Birim fiyat (0 ya da büyük).",
+               "minimum": 0
+              },
+              "priceIncludesTax": {
+               "type": "boolean",
+               "description": "`unitPrice` KDV dahil mi.",
+               "default": false
+              },
+              "taxRate": {
+               "type": "number",
+               "description": "KDV oranı (0-50). Gönderilmezse ürün kartındaki oran (bu faturayla açılan üründe 0)."
+              },
+              "discount1": {
+               "type": "number",
+               "description": "Satır iskontosu % (0-100). `discount1`…`discount5` art arda uygulanır.",
+               "default": 0
+              },
+              "discount2": {
+               "type": "number",
+               "default": 0
+              },
+              "discount3": {
+               "type": "number",
+               "default": 0
+              },
+              "discount4": {
+               "type": "number",
+               "default": 0
+              },
+              "discount5": {
+               "type": "number",
+               "default": 0
+              },
+              "salePrice": {
+               "type": "number",
+               "description": "Gönderilirse ürünün satış fiyatı 1 güncellenir."
+              },
+              "productName": {
+               "type": "string",
+               "description": "Yeni ürün açılacaksa zorunlu (`createMissingProducts: true`)."
+              }
+             },
+             "required": [
+              "quantity",
+              "unitPrice"
+             ]
+            },
+            "minItems": 1,
+            "maxItems": 500
+           }
+          },
+          "required": [
+           "invoiceNo",
+           "items"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Açık hesap fatura",
+         "value": {
+          "processType": "createPurchaseInvoice",
+          "data": {
+           "invoiceNo": "ABC2026000123",
+           "invoiceDate": "2026-10-18",
+           "supplierTaxNumber": "1234567890",
+           "paymentType": "OPENACCOUNT",
+           "waybillNo": "IRS-55",
+           "items": [
+            {
+             "barcode": "8690504012345",
+             "quantity": 24,
+             "unitPrice": 120,
+             "taxRate": 20,
+             "discount1": 10,
+             "salePrice": 199.9
+            },
+            {
+             "stockCode": "CAY-002",
+             "quantity": 6,
+             "unitPrice": 95.5,
+             "priceIncludesTax": true
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "data": {
+           "type": "object",
+           "properties": {
+            "invoiceNo": {
+             "type": "string"
+            },
+            "invoiceDate": {
+             "type": "string"
+            },
+            "supplierID": {
+             "type": "string",
+             "description": "Tedarikçisiz faturada `\"0\"`."
+            },
+            "paymentType": {
+             "type": "string",
+             "description": "Kaydedilen ödeme tipi (örn. `Açık Hesap`)."
+            },
+            "itemCount": {
+             "type": "number"
+            },
+            "totalAmountWithoutTax": {
+             "type": "number"
+            },
+            "totalAmountWithTax": {
+             "type": "number"
+            },
+            "payableAmount": {
+             "type": "number",
+             "description": "Fatura iskontosu düşülmüş tutar."
+            },
+            "createdProducts": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             },
+             "description": "Açılan ürünlerin barkodları."
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "Alış faturası oluşturuldu.",
+         "data": {
+          "invoiceNo": "ABC2026000123",
+          "invoiceDate": "2026-10-18",
+          "supplierID": "57",
+          "paymentType": "Açık Hesap",
+          "itemCount": 2,
+          "totalAmountWithoutTax": 3165,
+          "totalAmountWithTax": 3798,
+          "payableAmount": 3798,
+          "createdProducts": []
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Fatura no yok",
+          "value": {
+           "status": false,
+           "message": "invoiceNo boş olamaz."
+          }
+         },
+         "e1": {
+          "summary": "Satır hatası",
+          "value": {
+           "status": false,
+           "message": "2. satırda quantity 0'dan büyük olmalıdır."
+          }
+         },
+         "e2": {
+          "summary": "Tedarikçi yok",
+          "value": {
+           "status": false,
+           "message": "Bu vergi numarasıyla kayıtlı bir firma bulunamadı. Firmayı önce BenimPOS'ta oluşturun ya da firmID gönderin."
+          }
+         },
+         "e3": {
+          "summary": "Açık hesapta tedarikçi zorunlu",
+          "value": {
+           "status": false,
+           "message": "Açık hesap (OPENACCOUNT) faturada firmID ya da supplierTaxNumber zorunludur."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "409": {
+      "description": "Bu fatura zaten kayıtlı. `X-BP-Error: DUPLICATE_INVOICE`. Tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Aynı fatura",
+          "value": {
+           "status": false,
+           "message": "Bu tedarikçiye ait ABC2026000123 numaralı ve 2026-10-18 tarihli fatura zaten kayıtlı. Yeni fatura oluşturulmadı."
+          }
+         }
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Ürünler bulunamadı, fatura kaydedilmedi. `X-BP-Error: UNKNOWN_PRODUCTS`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Bilinmeyen ürün",
+          "value": {
+           "status": false,
+           "message": "Faturadaki 1 ürün BenimPOS'ta bulunamadı, fatura kaydedilmedi. Bulunamayanlar: 8690000000099. Ürün kartlarını açın ya da createMissingProducts=true gönderin."
+          }
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "description": "Fatura kaydedilemedi, hiçbir değişiklik yapılmadı (`X-BP-Error: SAVE_FAILED`) ya da kimlik başlıklarından biri eksik (`X-BP-Missing`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Kaydedilemedi",
+          "value": {
+           "status": false,
+           "message": "Fatura kaydedilemedi, hiçbir değişiklik yapılmadı. Lütfen tekrar deneyin."
+          }
+         },
+         "e1": {
+          "summary": "Başlık eksik",
+          "value": {
+           "status": false,
+           "message": "Branch ID, Api Key ve Secret Key alanları boş olamaz."
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/products#purchaseInvoices": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Alış faturalarını listele",
+    "operationId": "products_purchaseInvoices",
+    "description": "Alış faturalarını satırlarıyla birlikte döner. Sayfa başına 100 fatura (sabit).\n\n- Filtreler (`startDate`, `endDate`, `supplierID`, `invoiceNo`) gövdenin kök düzeyinde gönderilir. Tarih biçimi geçersizse filtre yok sayılır.\n- İade faturaları için `includeReturns: true` gönderin.\n- Sıralama fatura tarihine göredir; varsayılan yeniden eskiye.\n\n**Maliyet:** 45 puan. **Önbellek:** 120 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "purchaseInvoices"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "orderByType": {
+          "type": "string",
+          "description": "Yalnız `\"ASC\"` eskiden yeniye sıralar.",
+          "enum": [
+           "ASC",
+           "DESC"
+          ],
+          "default": "DESC"
+         },
+         "includeItems": {
+          "type": "boolean",
+          "default": true
+         },
+         "includeReturns": {
+          "type": "boolean",
+          "default": false
+         },
+         "startDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         },
+         "endDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         },
+         "supplierID": {
+          "type": "string"
+         },
+         "invoiceNo": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Ekim faturaları",
+         "value": {
+          "processType": "purchaseInvoices",
+          "page": 1,
+          "startDate": "2026-10-01",
+          "endDate": "2026-10-31"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalInvoicesCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "invoiceNo": {
+              "type": "string"
+             },
+             "invoiceDate": {
+              "type": "string"
+             },
+             "supplierID": {
+              "type": "string"
+             },
+             "supplierName": {
+              "type": "string"
+             },
+             "supplierTaxNumber": {
+              "type": "string"
+             },
+             "supplierTaxOffice": {
+              "type": "string"
+             },
+             "waybillNo": {
+              "type": "string"
+             },
+             "documentNo": {
+              "type": "string"
+             },
+             "shipmentDate": {
+              "type": "string"
+             },
+             "paymentType": {
+              "type": "string"
+             },
+             "note": {
+              "type": "string"
+             },
+             "discountValue": {
+              "type": "number"
+             },
+             "discountType": {
+              "type": [
+               "number",
+               "string"
+              ],
+              "description": "0 = yok, 1 = yüzde, 2 = tutar."
+             },
+             "isReturn": {
+              "type": "boolean",
+              "description": "İade faturası mı."
+             },
+             "isSystemRecord": {
+              "type": "boolean",
+              "description": "Tedarikçisiz kayıt mı (stok ayarlaması, açılış stoğu ya da tedarikçisiz alış faturası)."
+             },
+             "createdDate": {
+              "type": "string"
+             },
+             "createdTime": {
+              "type": "string"
+             },
+             "totalAmountWithoutTax": {
+              "type": "number"
+             },
+             "totalAmountWithTax": {
+              "type": "number"
+             },
+             "items": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "barcode": {
+                 "type": "string"
+                },
+                "productName": {
+                 "type": "string"
+                },
+                "quantity": {
+                 "type": "number"
+                },
+                "unitPrice": {
+                 "type": "number"
+                },
+                "discount1": {
+                 "type": "number"
+                },
+                "discount2": {
+                 "type": "number"
+                },
+                "discount3": {
+                 "type": "number"
+                },
+                "discount4": {
+                 "type": "number"
+                },
+                "discount5": {
+                 "type": "number"
+                },
+                "taxRate": {
+                 "type": "number"
+                },
+                "netUnitCost": {
+                 "type": "number"
+                },
+                "amountWithoutTax": {
+                 "type": "number"
+                },
+                "amountWithTax": {
+                 "type": "number"
+                }
+               }
+              },
+              "description": "`includeItems: false` ile boş döner."
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalInvoicesCount": "1",
+         "data": [
+          {
+           "invoiceNo": "ABC2026000123",
+           "invoiceDate": "2026-10-18",
+           "supplierID": "57",
+           "supplierName": "ÖRNEK GIDA LTD",
+           "supplierTaxNumber": "1234567890",
+           "supplierTaxOffice": "KIRŞEHİR",
+           "waybillNo": "IRS-55",
+           "documentNo": "",
+           "shipmentDate": "2026-10-18",
+           "paymentType": "Açık Hesap",
+           "note": "",
+           "discountValue": 0,
+           "discountType": "0",
+           "isReturn": false,
+           "isSystemRecord": false,
+           "createdDate": "2026-10-18",
+           "createdTime": "15:01:44",
+           "totalAmountWithoutTax": 2592,
+           "totalAmountWithTax": 3110.4,
+           "items": [
+            {
+             "barcode": "8690504012345",
+             "productName": "ÇAY 1 KG",
+             "quantity": 24,
+             "unitPrice": 120,
+             "discount1": 10,
+             "discount2": 0,
+             "discount3": 0,
+             "discount4": 0,
+             "discount5": 0,
+             "taxRate": 20,
+             "netUnitCost": 108,
+             "amountWithoutTax": 2592,
+             "amountWithTax": 3110.4
+            }
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/products#purchaseMovements": {
+   "post": {
+    "tags": [
+     "Ürünler"
+    ],
+    "summary": "Alış hareketlerini listele",
+    "operationId": "products_purchaseMovements",
+    "description": "Alış faturalarının satırlarını tek tek döner (her satır bir ürün hareketi). Sayfa başına 1000 satır (sabit).\n\n- Filtreler: `barcode`, `startDate`, `endDate`, `supplierID`, `includeReturns`.\n- Varsayılan sıralama eskiden yeniye; yalnız `\"DESC\"` tersine çevirir.\n\n**Maliyet:** 45 puan. **Önbellek:** 120 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "purchaseMovements"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "orderByType": {
+          "type": "string",
+          "enum": [
+           "ASC",
+           "DESC"
+          ],
+          "default": "ASC"
+         },
+         "barcode": {
+          "type": "string"
+         },
+         "startDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         },
+         "endDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+         },
+         "supplierID": {
+          "type": "string"
+         },
+         "includeReturns": {
+          "type": "boolean",
+          "default": false
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Bir ürünün alışları",
+         "value": {
+          "processType": "purchaseMovements",
+          "barcode": "8690504012345"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalMovementsCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "barcode": {
+              "type": "string"
+             },
+             "productName": {
+              "type": "string"
+             },
+             "invoiceNo": {
+              "type": "string"
+             },
+             "invoiceDate": {
+              "type": "string"
+             },
+             "supplierID": {
+              "type": "string"
+             },
+             "supplierName": {
+              "type": "string"
+             },
+             "quantity": {
+              "type": "number"
+             },
+             "unitPrice": {
+              "type": "number"
+             },
+             "discount1": {
+              "type": "number"
+             },
+             "discount2": {
+              "type": "number"
+             },
+             "discount3": {
+              "type": "number"
+             },
+             "discount4": {
+              "type": "number"
+             },
+             "discount5": {
+              "type": "number"
+             },
+             "taxRate": {
+              "type": "number"
+             },
+             "netUnitCost": {
+              "type": "number"
+             },
+             "amountWithoutTax": {
+              "type": "number"
+             },
+             "amountWithTax": {
+              "type": "number"
+             },
+             "isReturn": {
+              "type": "boolean"
+             },
+             "isSystemRecord": {
+              "type": "boolean"
+             },
+             "createdDate": {
+              "type": "string"
+             },
+             "createdTime": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalMovementsCount": "1",
+         "data": [
+          {
+           "barcode": "8690504012345",
+           "productName": "ÇAY 1 KG",
+           "invoiceNo": "ABC2026000123",
+           "invoiceDate": "2026-10-18",
+           "supplierID": "57",
+           "supplierName": "ÖRNEK GIDA LTD",
+           "quantity": 24,
+           "unitPrice": 120,
+           "discount1": 10,
+           "discount2": 0,
+           "discount3": 0,
+           "discount4": 0,
+           "discount5": 0,
+           "taxRate": 20,
+           "netUnitCost": 108,
+           "amountWithoutTax": 2592,
+           "amountWithTax": 3110.4,
+           "isReturn": false,
+           "isSystemRecord": false,
+           "createdDate": "2026-10-18",
+           "createdTime": "15:01:44"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/customers#list": {
+   "post": {
+    "tags": [
+     "Müşteriler"
+    ],
+    "summary": "Müşterileri listele",
+    "operationId": "customers_list",
+    "description": "Müşterileri borç, ödeme ve kalan borç bilgileriyle; son ödeme ve son satış tarihi ve vade süresiyle döner.\n\n- `keyword`: müşteri kodu, ad, soyad, ünvan ve telefonda arar (en fazla 100 karakter).\n- `onlyDebtCustomers: true`: yalnız borcu olanlar.\n- Sıralama: `orderByColumn` = `customerName` (varsayılan), `shoppingCount`, `debt`, `paymentAmount`, `remainingDebt`.\n- Tek bir müşteriyi bulmak için `keyword` ile müşteri kodunu gönderin.\n\n**Maliyet:** 25 puan; `onlyDebtCustomers` ile 75. **Önbellek:** 60 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "list"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 1000,
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "orderByColumn": {
+          "type": "string",
+          "enum": [
+           "customerName",
+           "shoppingCount",
+           "debt",
+           "paymentAmount",
+           "remainingDebt"
+          ],
+          "default": "customerName"
+         },
+         "orderByType": {
+          "type": "string",
+          "description": "Sıralama yönü. Yalnız tam olarak `\"ASC\"` artan sıralar; başka her değer (`\"asc\"` dahil) azalan sıralar.",
+          "enum": [
+           "ASC",
+           "DESC"
+          ],
+          "default": "ASC"
+         },
+         "keyword": {
+          "type": "string",
+          "maxLength": 100
+         },
+         "onlyDebtCustomers": {
+          "type": "boolean",
+          "default": false
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "arama": {
+         "summary": "Arama",
+         "value": {
+          "processType": "list",
+          "keyword": "yılmaz"
+         }
+        },
+        "borclu": {
+         "summary": "Borçlular, en çok borçlu önce",
+         "value": {
+          "processType": "list",
+          "onlyDebtCustomers": true,
+          "orderByColumn": "remainingDebt",
+          "orderByType": "DESC"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalCustomersCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "customerID": {
+              "type": "string"
+             },
+             "customerCode": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "surname": {
+              "type": "string"
+             },
+             "title": {
+              "type": "string"
+             },
+             "customerType": {
+              "type": "string",
+              "enum": [
+               "Bireysel",
+               "Kurumsal"
+              ]
+             },
+             "shoppingCount": {
+              "type": [
+               "number",
+               "string"
+              ],
+              "description": "Alışveriş sayısı."
+             },
+             "debt": {
+              "type": "number",
+              "description": "Açık hesap satışların toplamı."
+             },
+             "payment": {
+              "type": "number",
+              "description": "Ödemeler toplamı."
+             },
+             "remainingDebt": {
+              "type": "number"
+             },
+             "phone": {
+              "type": "string"
+             },
+             "address": {
+              "type": "string"
+             },
+             "note": {
+              "type": "string"
+             },
+             "lastPaymentDate": {
+              "type": ["string", "null"],
+              "format": "date",
+              "description": "Son ödemenin tarihi (`YYYY-MM-DD`). Ödeme yoksa `null`."
+             },
+             "lastSaleDate": {
+              "type": ["string", "null"],
+              "format": "date",
+              "description": "Son satışın tarihi (`YYYY-MM-DD`), ödeme tipinden bağımsız. Satış yoksa `null`."
+             },
+             "paymentTermDays": {
+              "type": "integer",
+              "description": "Müşteri kartındaki vade (gün). Tanımlı değilse 0."
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalCustomersCount": "1",
+         "data": [
+          {
+           "customerID": "18342",
+           "customerCode": "AHMET YILMAZ",
+           "name": "Ahmet",
+           "surname": "Yılmaz",
+           "title": "",
+           "customerType": "Bireysel",
+           "shoppingCount": "7",
+           "debt": 1250.5,
+           "payment": 1000,
+           "remainingDebt": 250.5,
+           "phone": "05321234567",
+           "address": "Atatürk Cd. No:5",
+           "note": "",
+           "lastPaymentDate": "2026-10-01",
+           "lastSaleDate": "2026-10-20",
+           "paymentTermDays": 30
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Arama çok uzun",
+          "value": {
+           "status": false,
+           "message": "Arama kelimesi çok uzun."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/customers#create": {
+   "post": {
+    "tags": [
+     "Müşteriler"
+    ],
+    "summary": "Müşteri oluştur / güncelle",
+    "operationId": "customers_create",
+    "description": "Müşteri koduna göre çalışır: müşteri **yoksa oluşturur, varsa günceller**. Bu yüzden aynı isteği tekrar göndermek yeni kayıt açmaz.\n\n- `customerCode` büyük harfe çevrilir ve bazı karakterler değiştirilir (`@` → `-` gibi). Diğer işlemlerde müşteri kodunu, Müşterileri listele'nin döndüğü biçimde kullanın.\n- Güncellemede yalnız gönderdiğiniz alanlar değişir; boş metin (`\"\"`) alanı temizler.\n- Vergi numarası alanının adı **`taxNo`**dur.\n- `customerType` gönderilmezse müşteri `Kurumsal` görünür; bireysel müşteriler için `Bireysel` gönderin.\n- Yanıttaki `message` yeni kayıtta `Yeni müşteri başarıyla oluşturuldu`, güncellemede `Müşteri kaydı başarıyla güncellendi` olur.\n\n**Maliyet:** 25 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "create"
+          ]
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "customerCode": {
+            "type": "string",
+            "description": "Müşteri kodu. Müşteriyi tanımlar; büyük harfe çevrilir, en fazla 100 karakter."
+           },
+           "name": {
+            "type": "string",
+            "description": "Ad."
+           },
+           "surname": {
+            "type": "string",
+            "description": "Soyad."
+           },
+           "title": {
+            "type": "string",
+            "description": "Ünvan."
+           },
+           "customerType": {
+            "type": "string",
+            "description": "`Bireysel` ya da `Kurumsal`.",
+            "enum": [
+             "Bireysel",
+             "Kurumsal"
+            ]
+           },
+           "phone": {
+            "type": "string",
+            "description": "Telefon, en fazla 11 karakter (örn. `05321234567`).",
+            "maxLength": 11
+           },
+           "email": {
+            "type": "string"
+           },
+           "address": {
+            "type": "string"
+           },
+           "country": {
+            "type": "string"
+           },
+           "city": {
+            "type": "string"
+           },
+           "district": {
+            "type": "string"
+           },
+           "postalCode": {
+            "type": "string"
+           },
+           "taxOffice": {
+            "type": "string",
+            "description": "Vergi dairesi."
+           },
+           "taxNo": {
+            "type": "string",
+            "description": "Vergi / T.C. kimlik no. Alan adı `taxNo`dur; `taxNumber` dikkate alınmaz."
+           },
+           "note": {
+            "type": "string"
+           },
+           "debtLimit": {
+            "type": "number",
+            "description": "Borç limiti."
+           },
+           "discountRate": {
+            "type": "number",
+            "description": "İskonto oranı %. Yalnız yeni müşteride kaydedilir."
+           },
+           "priceType": {
+            "type": "integer",
+            "description": "Fiyat türü (1 = satış fiyatı 1, 2 = satış fiyatı 2).",
+            "default": 1
+           }
+          },
+          "required": [
+           "customerCode"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Bireysel müşteri",
+         "value": {
+          "processType": "create",
+          "data": {
+           "customerCode": "WEB-10045",
+           "name": "Ahmet",
+           "surname": "Yılmaz",
+           "customerType": "Bireysel",
+           "phone": "05321234567",
+           "email": "ahmet@ornek.com",
+           "city": "Ankara",
+           "address": "Atatürk Cd. No:5",
+           "taxNo": "11111111111"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean"
+          },
+          "message": {
+           "type": "string"
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "Yeni müşteri başarıyla oluşturuldu"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Kod yok",
+          "value": {
+           "status": false,
+           "message": "Müşteri kodu boş olamaz."
+          }
+         },
+         "e1": {
+          "summary": "Telefon uzun",
+          "value": {
+           "status": false,
+           "message": "Telefon numarası 11 karakterden büyük olamaz."
+          }
+         },
+         "e2": {
+          "summary": "Güncellenecek alan yok",
+          "value": {
+           "status": false,
+           "message": "Güncellenecek bir parametre bulunamadı."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/customers#getCustomerTransactions": {
+   "post": {
+    "tags": [
+     "Müşteriler"
+    ],
+    "summary": "Müşteri hareketleri",
+    "operationId": "customers_getCustomerTransactions",
+    "description": "Bir müşterinin satışlarını ve ödemelerini eskiden yeniye döner.\n\n- `data.customerCode` zorunludur ve kayıtlı biçimiyle birebir eşleşmelidir. Bilinmeyen kod boş liste döner.\n- `discount` alanı tutar değil, **yüzde** iskonto oranıdır.\n\n**Maliyet:** 50 puan. **Önbellek:** 60 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "getCustomerTransactions"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 1000,
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "customerCode": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "customerCode"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Bir müşteri",
+         "value": {
+          "processType": "getCustomerTransactions",
+          "data": {
+           "customerCode": "AHMET YILMAZ"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalTransactionsCount": {
+           "type": "integer",
+           "description": "Toplam kayıt sayısı."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "transactionType": {
+              "type": "string",
+              "enum": [
+               "Sales",
+               "Payment"
+              ]
+             },
+             "salesCode": {
+              "type": "string",
+              "description": "Satış kodu; ödemelerde `Ödeme`."
+             },
+             "quantity": {
+              "type": "number"
+             },
+             "amount": {
+              "type": "number"
+             },
+             "discount": {
+              "type": "number",
+              "description": "İskonto oranı (%)."
+             },
+             "staffID": {
+              "type": "string"
+             },
+             "staffName": {
+              "type": "string"
+             },
+             "date": {
+              "type": "string"
+             },
+             "time": {
+              "type": "string"
+             },
+             "note": {
+              "type": "string"
+             },
+             "paymentTypeID": {
+              "type": "string",
+              "description": "Ödemelerde ödeme kaydının kimliği; satışlarda boş."
+             },
+             "paymentTypeName": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalTransactionsCount": 2,
+         "data": [
+          {
+           "transactionType": "Sales",
+           "salesCode": "2610190003-KT",
+           "quantity": 3,
+           "amount": 450,
+           "discount": 0,
+           "staffID": "U123456789",
+           "staffName": "Yönetici",
+           "date": "2026-10-19",
+           "time": "14:22:05",
+           "note": "",
+           "paymentTypeID": "",
+           "paymentTypeName": "Açık Hesap"
+          },
+          {
+           "transactionType": "Payment",
+           "salesCode": "Ödeme",
+           "quantity": 0,
+           "amount": 200,
+           "discount": 0,
+           "staffID": "U123456789",
+           "staffName": "Yönetici",
+           "date": "2026-10-19",
+           "time": "16:00:12",
+           "note": "Havale",
+           "paymentTypeID": "99812",
+           "paymentTypeName": "Nakit"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Kod yok",
+          "value": {
+           "status": false,
+           "message": "Müşteri kodu boş olamaz."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/customers#addPayment": {
+   "post": {
+    "tags": [
+     "Müşteriler"
+    ],
+    "summary": "Müşteriden tahsilat ekle",
+    "operationId": "customers_addPayment",
+    "description": "Müşteriden alınan ödemeyi kaydeder; müşterinin kalan borcu düşer.\n\n- `paymentTypeID`: `CASH` (varsayılan), `CREDITCARD` ya da Ödeme tipleri servisindeki bir ödeme tipi ID'si.\n- **Tekrar koruması yoktur:** her istek yeni bir tahsilat kaydı oluşturur. Başarılı yanıt aldıysanız aynı isteği tekrar göndermeyin.\n\n**Maliyet:** 25 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "addPayment"
+          ]
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "customerCode": {
+            "type": "string"
+           },
+           "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0
+           },
+           "paymentTypeID": {
+            "type": "string",
+            "default": "CASH",
+            "examples": [
+             "CASH",
+             "CREDITCARD"
+            ]
+           },
+           "date": {
+            "type": "string",
+            "description": "Varsayılan bugün (YYYY-MM-DD)."
+           },
+           "note": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "customerCode",
+           "amount"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Nakit tahsilat",
+         "value": {
+          "processType": "addPayment",
+          "data": {
+           "customerCode": "AHMET YILMAZ",
+           "amount": 200,
+           "paymentTypeID": "CASH",
+           "note": "Ekim ödemesi"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean"
+          },
+          "message": {
+           "type": "string"
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Müşteri yok",
+          "value": {
+           "status": false,
+           "message": "Gönderilen müşteri kodu ile örtüşen bir müşteri bulunamadı"
+          }
+         },
+         "e1": {
+          "summary": "Tutar hatalı",
+          "value": {
+           "status": false,
+           "message": "Tutar 0 veya 0'dan küçük olamaz."
+          }
+         },
+         "e2": {
+          "summary": "Ödeme tipi yok",
+          "value": {
+           "status": false,
+           "message": "Ödeme tipi bulunamadı"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/sales#list": {
+   "post": {
+    "tags": [
+     "Satışlar"
+    ],
+    "summary": "Satışları listele",
+    "operationId": "sales_list",
+    "description": "Verilen tarih-saat aralığındaki satışları ürün satırlarıyla yeniden eskiye döner. Dört tarih-saat alanı da zorunludur.\n\n- **İptal edilen satışlar da listede yer alır:** tutarları ve miktarları 0, ürün listeleri boş döner. Ayrı bir iptal alanı yoktur; iptalleri `amount: 0` ve boş `products` ile ayırt edin.\n- Liste satışın kendi tarihine göre süzülür; daha sonra iptal edilen bir satış, eski tarihli aralıkta görünmeye devam eder.\n- Bu işlemde satış kodu alanının adı `saleCode`dur (diğer işlemlerde `salesCode`).\n- `discountAmount` tutar değil, **yüzde** iskonto oranıdır.\n\n**Maliyet:** 30 puan. **Önbellek:** 30 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "list"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 1000,
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "startDate": {
+          "type": "string",
+          "example": "2026-10-01",
+          "description": "YYYY-MM-DD"
+         },
+         "startTime": {
+          "type": "string",
+          "description": "HH:MM:SS",
+          "example": "00:00:00"
+         },
+         "endDate": {
+          "type": "string",
+          "example": "2026-10-19",
+          "description": "YYYY-MM-DD"
+         },
+         "endTime": {
+          "type": "string",
+          "description": "HH:MM:SS",
+          "example": "23:59:59"
+         }
+        },
+        "required": [
+         "processType",
+         "startDate",
+         "startTime",
+         "endDate",
+         "endTime"
+        ]
+       },
+       "examples": {
+        "gun": {
+         "summary": "Bir günün satışları",
+         "value": {
+          "processType": "list",
+          "startDate": "2026-10-19",
+          "startTime": "00:00:00",
+          "endDate": "2026-10-19",
+          "endTime": "23:59:59"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalSalesCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "saleCode": {
+              "type": "string"
+             },
+             "customerCode": {
+              "type": "string",
+              "description": "Müşterisiz satışta boş."
+             },
+             "paymentTypeID": {
+              "type": "string",
+              "description": "`Nakit`, `Pos`, `Açık Hesap`, `Parçalı`, `Etkisiz` ya da özel ödeme tipi ID'si."
+             },
+             "paymentTypeName": {
+              "type": "string"
+             },
+             "date": {
+              "type": "string"
+             },
+             "time": {
+              "type": "string"
+             },
+             "staffID": {
+              "type": "string"
+             },
+             "staffName": {
+              "type": "string"
+             },
+             "salesNote": {
+              "type": "string"
+             },
+             "quantity": {
+              "type": "number"
+             },
+             "amount": {
+              "type": "number",
+              "description": "İskontolar düşülmüş toplam."
+             },
+             "discountAmount": {
+              "type": "number",
+              "description": "Satış iskonto oranı (%)."
+             },
+             "serviceFee": {
+              "type": "number"
+             },
+             "profit": {
+              "type": "number"
+             },
+             "application": {
+              "type": "string"
+             },
+             "products": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "barcode": {
+                 "type": "string"
+                },
+                "name": {
+                 "type": "string"
+                },
+                "quantity": {
+                 "type": "number"
+                },
+                "price": {
+                 "type": "number"
+                },
+                "amount": {
+                 "type": "number",
+                 "description": "Miktar × fiyat (iskonto öncesi)."
+                },
+                "taxRate": {
+                 "type": [
+                  "number",
+                  "string"
+                 ],
+                 "description": "Ürün kartındaki güncel KDV oranı."
+                },
+                "notes": {
+                 "type": "string"
+                },
+                "discounts": {
+                 "type": "array",
+                 "items": {
+                  "type": "object",
+                  "properties": {
+                   "unit": {
+                    "type": "string",
+                    "enum": [
+                     "percent",
+                     "currency"
+                    ]
+                   },
+                   "value": {
+                    "type": [
+                     "number",
+                     "string"
+                    ]
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             },
+             "paymentDetails": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "paymentTypeID": {
+                 "type": "string"
+                },
+                "paymentTypeName": {
+                 "type": [
+                  "string",
+                  "null"
+                 ]
+                },
+                "paymentAmount": {
+                 "type": "number"
+                }
+               }
+              },
+              "description": "Parçalı ödemelerin dağılımı."
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalSalesCount": "1",
+         "data": [
+          {
+           "saleCode": "2610190003-KT",
+           "customerCode": "AHMET YILMAZ",
+           "paymentTypeID": "Açık Hesap",
+           "paymentTypeName": "Açık Hesap",
+           "date": "2026-10-19",
+           "time": "14:22:05",
+           "staffID": "U123456789",
+           "staffName": "Yönetici",
+           "salesNote": "Sipariş #10045",
+           "quantity": 3,
+           "amount": 500,
+           "discountAmount": 0,
+           "serviceFee": 0,
+           "profit": 120,
+           "application": "Site",
+           "products": [
+            {
+             "barcode": "8690000000017",
+             "name": "Çay 500g",
+             "quantity": 2,
+             "price": 150,
+             "amount": 300,
+             "taxRate": "20",
+             "notes": "",
+             "discounts": []
+            },
+            {
+             "barcode": "8690000000024",
+             "name": "Şeker 1kg",
+             "quantity": 1,
+             "price": 200,
+             "amount": 200,
+             "taxRate": "1",
+             "notes": "",
+             "discounts": []
+            }
+           ],
+           "paymentDetails": []
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Tarih biçimi",
+          "value": {
+           "status": false,
+           "message": "Başlangıç tarihi geçersiz. Format: YYYY-MM-DD (Örn: 2025-01-15)"
+          }
+         },
+         "e1": {
+          "summary": "Saat biçimi",
+          "value": {
+           "status": false,
+           "message": "Başlangıç saati geçersiz. Format: HH:MM:SS (Örn: 09:30:00)"
+          }
+         },
+         "e2": {
+          "summary": "Ters aralık",
+          "value": {
+           "status": false,
+           "message": "Bitiş tarihi başlangıç tarihinden küçük olamaz."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/sales#create": {
+   "post": {
+    "tags": [
+     "Satışlar"
+    ],
+    "summary": "Satış oluştur",
+    "operationId": "sales_create",
+    "description": "Bir satış kaydeder ve satış kodunu döner. Ürünlerin stoğu satıştan sonra hemen düşer.\n\n- **`externalRef` gönderin.** Kendi sipariş numaranızı yazın; aynı `externalRef` ile gelen ikinci istek yeni satış oluşturmaz, ilk satışın kodunu döner (`X-BP-Idempotent: replay`). `externalRef` olmadan her tekrar yeni bir satış oluşturur ve stoğu yeniden düşer.\n- `paymentType`: `CASH` (varsayılan), `CREDITCARD`, `OPENACCOUNT` (veresiye; müşterinin borcuna eklenir, bu yüzden `customerCode` ile birlikte gönderin) ya da Ödeme tipleri servisindeki bir ID.\n- `customerCode` gönderilirse kayıtlı müşteri koduyla birebir eşleşmelidir.\n- `discountRate`: satışa uygulanacak yüzde iskonto (0-100).\n- Satış tek parça kaydedilir; hata olursa hiçbir kayıt oluşmaz. En fazla 500 ürün satırı.\n- Barkod ürün kartında yoksa da satış kaydedilir; stok bu barkod için düşer.\n- `taxRate` yalnız doğrulanır, raporlarda ürün kartındaki oran kullanılır.\n\n**Maliyet:** 15 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "create"
+          ]
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "externalRef": {
+            "type": "string",
+            "description": "Kendi sipariş / işlem numaranız (en fazla 100 karakter). Tekrar korumasını sağlar.",
+            "maxLength": 100
+           },
+           "paymentType": {
+            "type": "string",
+            "default": "CASH",
+            "examples": [
+             "CASH",
+             "CREDITCARD",
+             "OPENACCOUNT"
+            ]
+           },
+           "date": {
+            "type": "string",
+            "description": "Varsayılan bugün (YYYY-MM-DD)."
+           },
+           "time": {
+            "type": "string",
+            "description": "HH:MM:SS. Varsayılan şimdi."
+           },
+           "customerCode": {
+            "type": "string"
+           },
+           "discountRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0
+           },
+           "note": {
+            "type": "string"
+           },
+           "products": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "barcode": {
+               "type": "string"
+              },
+              "price": {
+               "type": "number",
+               "description": "Birim satış fiyatı (0'dan büyük).",
+               "exclusiveMinimum": 0
+              },
+              "quantity": {
+               "type": "number",
+               "exclusiveMinimum": 0
+              },
+              "taxRate": {
+               "type": "number",
+               "minimum": 0,
+               "maximum": 39,
+               "default": 0
+              },
+              "buyingPrice": {
+               "type": "number",
+               "description": "Birim maliyet; kâr hesabında kullanılır.",
+               "minimum": 0,
+               "default": 0
+              }
+             },
+             "required": [
+              "barcode",
+              "price",
+              "quantity"
+             ]
+            },
+            "minItems": 1,
+            "maxItems": 500
+           }
+          },
+          "required": [
+           "products"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Kartla satış",
+         "value": {
+          "processType": "create",
+          "data": {
+           "externalRef": "ORDER-10045",
+           "paymentType": "CREDITCARD",
+           "customerCode": "AHMET YILMAZ",
+           "note": "Sipariş #10045",
+           "products": [
+            {
+             "barcode": "8690000000017",
+             "price": 150,
+             "quantity": 2,
+             "taxRate": 20,
+             "buyingPrice": 95
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "salesCode": {
+           "type": "string",
+           "example": "2610190003-KT"
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "salesCode": "2610190003-KT"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Ürün yok",
+          "value": {
+           "status": false,
+           "message": "Ürün listesinde ürün bulunmadı"
+          }
+         },
+         "e1": {
+          "summary": "Müşteri yok",
+          "value": {
+           "status": false,
+           "message": "Gönderilen müşteri kodu ile örtüşen bir müşteri bulunamadı"
+          }
+         },
+         "e2": {
+          "summary": "Fiyat / miktar",
+          "value": {
+           "status": false,
+           "message": "Ürün fiyatı ve miktar 0'a eşit ve küçük, KDV oranı ve alış fiyatı 0'dan küçük olamaz"
+          }
+         },
+         "e3": {
+          "summary": "Ödeme tipi yok",
+          "value": {
+           "status": false,
+           "message": "Ödeme tipi bulunamadı"
+          }
+         },
+         "e4": {
+          "summary": "Kaydedilemedi",
+          "value": {
+           "status": false,
+           "message": "Satış kaydedilemedi."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     },
+     "503": {
+      "description": "Servis geçici olarak yanıt veremiyor; hiçbir kayıt oluşmadı. `Retry-After` kadar bekleyip aynı `externalRef` ile tekrar deneyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Geçici",
+          "value": {
+           "status": false,
+           "message": "Servis geçici olarak yanıt veremiyor. Lütfen birazdan tekrar deneyin."
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/sales#cancel": {
+   "post": {
+    "tags": [
+     "Satışlar"
+    ],
+    "summary": "Satışı iptal et",
+    "operationId": "sales_cancel",
+    "description": "Satışı iptal eder: satış ve satırları pasif olur, stok geri gelir, satışa bağlı tahsilatlar iptal edilir. Satışın notu \"Satış API servisi üzerinden iptal edildi\" olarak değişir. API dışından (kasa, masaüstü) girilen satışlar da iptal edilebilir.\n\n**Maliyet:** 15 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "cancel"
+          ]
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "salesCode": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "salesCode"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "İptal",
+         "value": {
+          "processType": "cancel",
+          "data": {
+           "salesCode": "2610190003-KT"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean"
+          },
+          "message": {
+           "type": "string"
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "Satış başarıyla iptal edildi"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Kod yok",
+          "value": {
+           "status": false,
+           "message": "Satış kodu eksik"
+          }
+         },
+         "e1": {
+          "summary": "Satış yok",
+          "value": {
+           "status": false,
+           "message": "Gönderilen satış koduna ait bir satış bulunamadı"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/sales#pavoInvoice": {
+   "post": {
+    "tags": [
+     "Satışlar"
+    ],
+    "summary": "Satışın e-Arşiv faturası (Pavo)",
+    "operationId": "sales_pavoInvoice",
+    "description": "Pavo cihazı ya da entegrasyonuyla kesilen e-Arşiv faturanın bilgilerini ve PDF indirme adresini döner. `salesCode` gövdenin **kök düzeyinde** gönderilir. Fatura yoksa `hasInvoice: false` döner.\n\n**Maliyet:** 15 puan. **Önbellek:** 300 sn (fatura yoksa 30 sn).",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "pavoInvoice"
+          ]
+         },
+         "salesCode": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "processType",
+         "salesCode"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Fatura sorgula",
+         "value": {
+          "processType": "pavoInvoice",
+          "salesCode": "2610190003-KT"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "salesCode": {
+           "type": "string"
+          },
+          "hasInvoice": {
+           "type": "boolean"
+          },
+          "ettn": {
+           "type": "string"
+          },
+          "invoiceNo": {
+           "type": "string"
+          },
+          "documentType": {
+           "type": "string"
+          },
+          "downloadUrl": {
+           "type": "string",
+           "format": "uri"
+          },
+          "documents": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "ettn": {
+              "type": "string"
+             },
+             "invoiceNo": {
+              "type": "string"
+             },
+             "documentType": {
+              "type": "string"
+             },
+             "downloadUrl": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "salesCode": "2610190003-KT",
+         "hasInvoice": true,
+         "ettn": "3f1c2d4e-…",
+         "invoiceNo": "EAR2026000001234",
+         "documentType": "e-Arşiv Fatura",
+         "downloadUrl": "https://…",
+         "documents": [
+          {
+           "ettn": "3f1c2d4e-…",
+           "invoiceNo": "EAR2026000001234",
+           "documentType": "e-Arşiv Fatura",
+           "downloadUrl": "https://…"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Kod yok",
+          "value": {
+           "status": false,
+           "message": "Satış kodu (salesCode) zorunludur."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/firms#list": {
+   "post": {
+    "tags": [
+     "Tedarikçiler"
+    ],
+    "summary": "Tedarikçileri listele",
+    "operationId": "firms_list",
+    "description": "Aktif tedarikçileri borç, ödeme ve kalan borç bilgileriyle ada göre sıralı döner.\n\n**Maliyet:** 10 puan. **Önbellek:** 120 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "list"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 1000,
+          "minimum": 1,
+          "maximum": 1000
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "İlk sayfa",
+         "value": {
+          "processType": "list",
+          "page": 1
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalFirmsCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "firmID": {
+              "type": "string"
+             },
+             "firmName": {
+              "type": "string"
+             },
+             "personName": {
+              "type": "string"
+             },
+             "phone": {
+              "type": "string"
+             },
+             "gsm": {
+              "type": "string"
+             },
+             "address": {
+              "type": "string"
+             },
+             "taxOffice": {
+              "type": "string"
+             },
+             "taxNo": {
+              "type": "string"
+             },
+             "debt": {
+              "type": "number"
+             },
+             "payment": {
+              "type": "number"
+             },
+             "remainingDebt": {
+              "type": "number"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalFirmsCount": "1",
+         "data": [
+          {
+           "firmID": "1532",
+           "firmName": "Anadolu Gıda Dağıtım",
+           "personName": "Ahmet Yılmaz",
+           "phone": "0312 000 00 00",
+           "gsm": "0555 000 00 00",
+           "address": "Ankara",
+           "taxOffice": "Çankaya",
+           "taxNo": "1234567890",
+           "debt": 15420.5,
+           "payment": 12000,
+           "remainingDebt": 3420.5
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/firms#getFirmTransactions": {
+   "post": {
+    "tags": [
+     "Tedarikçiler"
+    ],
+    "summary": "Tedarikçi hesap ekstresi",
+    "operationId": "firms_getFirmTransactions",
+    "description": "Bir tedarikçinin faturalarını ve ödemelerini, açılış bakiyesi ve her satırdan sonraki bakiyeyle birlikte eskiden yeniye döner.\n\n- `transactionType`: `debt` (borç), `payment` (ödeme), `openAccountInvoice` (açık hesap fatura), `openAccountReturnInvoice` (açık hesap iade), `paidInvoice` ve `returnInvoice` (peşin ödenmiş; bakiyeyi etkilemez).\n- `balanceEffect` satırın bakiyeye etkisi, `balanceAfter` satırdan sonraki bakiyedir.\n- Tarih verilmezse 2017-01-01'den bugüne kadar döner.\n\n**Maliyet:** 30 puan. **Önbellek:** 60 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "getFirmTransactions"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 500,
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "firmID": {
+            "type": "string"
+           },
+           "startDate": {
+            "type": "string",
+            "default": "2017-01-01",
+            "description": "YYYY-MM-DD"
+           },
+           "endDate": {
+            "type": "string",
+            "description": "Varsayılan bugün (YYYY-MM-DD)."
+           }
+          },
+          "required": [
+           "firmID"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Ekim ekstresi",
+         "value": {
+          "processType": "getFirmTransactions",
+          "data": {
+           "firmID": "1532",
+           "startDate": "2026-10-01",
+           "endDate": "2026-10-19"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalTransactionsCount": {
+           "type": "integer",
+           "description": "Toplam kayıt sayısı."
+          },
+          "summary": {
+           "type": "object",
+           "properties": {
+            "firmID": {
+             "type": "string"
+            },
+            "firmName": {
+             "type": "string"
+            },
+            "startDate": {
+             "type": "string"
+            },
+            "endDate": {
+             "type": "string"
+            },
+            "currency": {
+             "type": "string",
+             "example": "TRY"
+            },
+            "openingBalance": {
+             "type": "number"
+            },
+            "closingBalance": {
+             "type": "number"
+            },
+            "totalDebit": {
+             "type": "number"
+            },
+            "totalCredit": {
+             "type": "number"
+            }
+           }
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "transactionType": {
+              "type": "string",
+              "enum": [
+               "debt",
+               "payment",
+               "openAccountInvoice",
+               "openAccountReturnInvoice",
+               "paidInvoice",
+               "returnInvoice",
+               ""
+              ]
+             },
+             "source": {
+              "type": "string",
+              "enum": [
+               "manual",
+               "invoice"
+              ]
+             },
+             "date": {
+              "type": "string"
+             },
+             "time": {
+              "type": "string"
+             },
+             "description": {
+              "type": "string"
+             },
+             "paymentTypeName": {
+              "type": "string"
+             },
+             "invoiceNo": {
+              "type": "string"
+             },
+             "waybillNo": {
+              "type": "string"
+             },
+             "documentNo": {
+              "type": "string"
+             },
+             "dispatchDate": {
+              "type": "string"
+             },
+             "dueDate": {
+              "type": "string",
+              "description": "Vade tarihi (açık hesap faturalarda)."
+             },
+             "productCount": {
+              "type": "number"
+             },
+             "amount": {
+              "type": "number"
+             },
+             "balanceEffect": {
+              "type": "number"
+             },
+             "balanceAfter": {
+              "type": "number"
+             },
+             "documentImage": {
+              "type": "string"
+             },
+             "transactionRef": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalTransactionsCount": 2,
+         "summary": {
+          "firmID": "1532",
+          "firmName": "Anadolu Gıda Dağıtım",
+          "startDate": "2026-10-01",
+          "endDate": "2026-10-19",
+          "currency": "TRY",
+          "openingBalance": 3420.5,
+          "closingBalance": 5120.5,
+          "totalDebit": 2700,
+          "totalCredit": 1000
+         },
+         "data": [
+          {
+           "transactionType": "openAccountInvoice",
+           "source": "invoice",
+           "date": "2026-10-05",
+           "time": "14:22:10",
+           "description": "Ekim sevkiyatı",
+           "paymentTypeName": "Açık Hesap",
+           "invoiceNo": "ABC2026000012345",
+           "waybillNo": "IRS-778",
+           "documentNo": "",
+           "dispatchDate": "2026-10-05",
+           "dueDate": "2026-11-04",
+           "productCount": 36,
+           "amount": 2700,
+           "balanceEffect": 2700,
+           "balanceAfter": 6120.5,
+           "documentImage": "",
+           "transactionRef": ""
+          },
+          {
+           "transactionType": "payment",
+           "source": "manual",
+           "date": "2026-10-12",
+           "time": "10:05:00",
+           "description": "Havale",
+           "paymentTypeName": "Nakit",
+           "invoiceNo": "",
+           "waybillNo": "",
+           "documentNo": "",
+           "dispatchDate": "",
+           "dueDate": "",
+           "productCount": 0,
+           "amount": 1000,
+           "balanceEffect": -1000,
+           "balanceAfter": 5120.5,
+           "documentImage": "",
+           "transactionRef": "a1b2c3d4"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "firmID yok",
+          "value": {
+           "status": false,
+           "message": "firmID boş olamaz."
+          }
+         },
+         "e1": {
+          "summary": "Tedarikçi yok",
+          "value": {
+           "status": false,
+           "message": "Gönderilen firmID ile örtüşen bir firma bulunamadı."
+          }
+         },
+         "e2": {
+          "summary": "Tarih biçimi",
+          "value": {
+           "status": false,
+           "message": "Tarih biçimi YYYY-MM-DD olmalıdır."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/firms#addPayment": {
+   "post": {
+    "tags": [
+     "Tedarikçiler"
+    ],
+    "summary": "Tedarikçiye ödeme ekle",
+    "operationId": "firms_addPayment",
+    "description": "Tedarikçiye yapılan ödemeyi kaydeder (BenimPOS'taki Firmalar > Ödeme Ekle ile aynı). Tedarikçinin kalan borcu düşer, ödeme hesap ekstresinde `payment` olarak görünür.\n\n- Tedarikçi `firmID` ya da `supplierTaxNumber` ile belirtilir.\n- `paymentTypeID`: `CASH` (varsayılan), `CREDITCARD` ya da Ödeme tipleri servisindeki bir ID.\n- **Tekrar koruması yoktur:** her istek yeni bir ödeme oluşturur.\n\n**Maliyet:** 10 puan.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "addPayment"
+          ]
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "firmID": {
+            "type": "string"
+           },
+           "supplierTaxNumber": {
+            "type": "string"
+           },
+           "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0
+           },
+           "paymentTypeID": {
+            "type": "string",
+            "default": "CASH",
+            "examples": [
+             "CASH",
+             "CREDITCARD"
+            ]
+           },
+           "date": {
+            "type": "string",
+            "description": "Varsayılan bugün (YYYY-MM-DD)."
+           },
+           "note": {
+            "type": "string",
+            "maxLength": 250
+           }
+          },
+          "required": [
+           "amount"
+          ]
+         }
+        },
+        "required": [
+         "processType",
+         "data"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Nakit ödeme",
+         "value": {
+          "processType": "addPayment",
+          "data": {
+           "supplierTaxNumber": "1234567890",
+           "amount": 1000,
+           "paymentTypeID": "CASH",
+           "date": "2026-10-12",
+           "note": "Ekim ödemesi"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "data": {
+           "type": "object",
+           "properties": {
+            "firmID": {
+             "type": "string"
+            },
+            "amount": {
+             "type": "number"
+            },
+            "paymentType": {
+             "type": "string",
+             "description": "Kaydedilen ödeme tipi (`Nakit`, `Kredi kartı` ya da ID)."
+            },
+            "date": {
+             "type": "string"
+            },
+            "transactionRef": {
+             "type": "string",
+             "description": "Kaydın tekil referansı; hesap ekstresindeki `transactionRef` ile aynıdır."
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "Ödeme eklendi.",
+         "data": {
+          "firmID": "1532",
+          "amount": 1000,
+          "paymentType": "Nakit",
+          "date": "2026-10-12",
+          "transactionRef": "a1b2c3d4"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Tedarikçi belirtilmedi",
+          "value": {
+           "status": false,
+           "message": "firmID ya da supplierTaxNumber zorunludur."
+          }
+         },
+         "e1": {
+          "summary": "Tutar hatalı",
+          "value": {
+           "status": false,
+           "message": "Tutar 0 veya 0'dan küçük olamaz."
+          }
+         },
+         "e2": {
+          "summary": "Ödeme tipi yok",
+          "value": {
+           "status": false,
+           "message": "Ödeme tipi bulunamadı. CASH, CREDITCARD ya da paymentTypes servisindeki bir ödeme tipi ID değeri gönderin."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/categories#list": {
+   "post": {
+    "tags": [
+     "Kategoriler"
+    ],
+    "summary": "Kategorileri listele",
+    "operationId": "categories_list",
+    "description": "Ürün kategorilerini döner.\n\n- Filtreler: `onlyActive`, `onlyOnline`, `onlyRoot` (yalnız ana kategoriler), `parentCategoryID` (bir kategorinin alt kategorileri).\n- Sıralama: `orderByColumn` = `name` (varsayılan) ya da `categoryID`.\n\n**Maliyet:** 3 puan. **Önbellek:** 300 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "list"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 1000,
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "orderByColumn": {
+          "type": "string",
+          "enum": [
+           "name",
+           "categoryID"
+          ],
+          "default": "name"
+         },
+         "orderByType": {
+          "type": "string",
+          "description": "Sıralama yönü. Yalnız tam olarak `\"ASC\"` artan sıralar; başka her değer (`\"asc\"` dahil) azalan sıralar.",
+          "enum": [
+           "ASC",
+           "DESC"
+          ],
+          "default": "ASC"
+         },
+         "onlyActive": {
+          "type": "boolean",
+          "default": false
+         },
+         "onlyOnline": {
+          "type": "boolean",
+          "default": false
+         },
+         "onlyRoot": {
+          "type": "boolean",
+          "default": false
+         },
+         "parentCategoryID": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Aktif kategoriler",
+         "value": {
+          "processType": "list",
+          "onlyActive": true
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalCategoryCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "categoryID": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "parentCategoryID": {
+              "type": "string",
+              "description": "Ana kategoride `\"0\"`."
+             },
+             "parentCategoryName": {
+              "type": "string"
+             },
+             "showOnSalesPage": {
+              "type": "boolean"
+             },
+             "isOnline": {
+              "type": "boolean"
+             },
+             "isActive": {
+              "type": "boolean"
+             },
+             "productCount": {
+              "type": "number"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalCategoryCount": "2",
+         "data": [
+          {
+           "categoryID": "12",
+           "name": "Atıştırmalık",
+           "parentCategoryID": "0",
+           "parentCategoryName": "",
+           "showOnSalesPage": true,
+           "isOnline": false,
+           "isActive": true,
+           "productCount": 48
+          },
+          {
+           "categoryID": "31",
+           "name": "Cips",
+           "parentCategoryID": "12",
+           "parentCategoryName": "Atıştırmalık",
+           "showOnSalesPage": true,
+           "isOnline": true,
+           "isActive": true,
+           "productCount": 0
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/paymentTypes#list": {
+   "post": {
+    "tags": [
+     "Ödeme tipleri"
+    ],
+    "summary": "Ödeme tiplerini listele",
+    "operationId": "paymentTypes_list",
+    "description": "Aktif ödeme tiplerini döner. Satış, tahsilat ve alış faturası işlemlerinde özel ödeme tipi kullanmak için buradaki `paymentTypeID` değerini gönderin. Sayfa başına 1000 kayıt.\n\n**Maliyet:** 1 puan. **Önbellek:** 300 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "list"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Liste",
+         "value": {
+          "processType": "list"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalPaymentTypesCount": {
+           "type": "string",
+           "description": "Toplam kayıt sayısı (metin olarak döner)."
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "paymentTypeID": {
+              "type": "string"
+             },
+             "paymentTypeName": {
+              "type": "string"
+             },
+             "mainPaymentType": {
+              "type": "string",
+              "description": "`Nakit`, `Pos` ya da `Harici Kasa`."
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalPaymentTypesCount": "3",
+         "data": [
+          {
+           "paymentTypeID": "7",
+           "paymentTypeName": "Havale",
+           "mainPaymentType": "Harici Kasa"
+          },
+          {
+           "paymentTypeID": "1",
+           "paymentTypeName": "Kredi Kartı",
+           "mainPaymentType": "Pos"
+          },
+          {
+           "paymentTypeID": "2",
+           "paymentTypeName": "Nakit",
+           "mainPaymentType": "Nakit"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/incomeExpenses#list": {
+   "post": {
+    "tags": [
+     "Gelir-gider"
+    ],
+    "summary": "Gelir ve giderleri listele",
+    "operationId": "incomeExpenses_list",
+    "description": "İki tarih arasındaki gelir ve gider kayıtlarını, bütün sayfaları kapsayan bir özetle birlikte yeniden eskiye döner.\n\n- Filtreler `data` içinde gönderilir: `startDate` (varsayılan son 30 gün), `endDate` (varsayılan bugün), `type` (`all`, `income`, `expense`), `categoryID`.\n- Tarih aralığı en fazla 1 yıl olabilir. Varsayılan sayfa boyutu 500.\n- `type` + `id` birlikte kaydı tekil olarak tanımlar.\n\n**Maliyet:** 20 puan. **Önbellek:** 60 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "list"
+          ]
+         },
+         "page": {
+          "type": "integer",
+          "description": "Sayfa numarası (1'den başlar). 1'den küçük değerler 1 sayılır.",
+          "default": 1,
+          "minimum": 1
+         },
+         "limit": {
+          "type": "integer",
+          "description": "Sayfa başına kayıt. En fazla 1000.",
+          "default": 500,
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "data": {
+          "type": "object",
+          "properties": {
+           "startDate": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+           },
+           "endDate": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+           },
+           "type": {
+            "type": "string",
+            "enum": [
+             "all",
+             "income",
+             "expense"
+            ],
+            "default": "all"
+           },
+           "categoryID": {
+            "type": "string",
+            "description": "Gelir-gider türü kodu (Gelir-gider türleri işleminden)."
+           }
+          }
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Ekim giderleri",
+         "value": {
+          "processType": "list",
+          "data": {
+           "startDate": "2026-10-01",
+           "endDate": "2026-10-19",
+           "type": "expense"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "page": {
+           "type": "number"
+          },
+          "totalPage": {
+           "type": "number",
+           "description": "Toplam sayfa. Bazı uçlarda `2.0` gibi ondalıklı yazılabilir; sayı olarak okuyun."
+          },
+          "totalCount": {
+           "type": "integer",
+           "description": "Toplam kayıt sayısı."
+          },
+          "summary": {
+           "type": "object",
+           "properties": {
+            "startDate": {
+             "type": "string"
+            },
+            "endDate": {
+             "type": "string"
+            },
+            "totalIncome": {
+             "type": "number"
+            },
+            "incomeCount": {
+             "type": "number"
+            },
+            "totalExpense": {
+             "type": "number"
+            },
+            "expenseCount": {
+             "type": "number"
+            },
+            "net": {
+             "type": "number",
+             "description": "Gelir − gider."
+            }
+           }
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "type": {
+              "type": "string",
+              "enum": [
+               "income",
+               "expense"
+              ]
+             },
+             "id": {
+              "type": "string"
+             },
+             "description": {
+              "type": "string"
+             },
+             "amount": {
+              "type": "number"
+             },
+             "paymentType": {
+              "type": "string"
+             },
+             "paymentTypeID": {
+              "type": "string"
+             },
+             "date": {
+              "type": "string"
+             },
+             "time": {
+              "type": "string"
+             },
+             "categoryID": {
+              "type": "string"
+             },
+             "categoryName": {
+              "type": "string"
+             },
+             "transactionRef": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "page": 1,
+         "totalPage": 1,
+         "totalCount": 2,
+         "summary": {
+          "startDate": "2026-10-01",
+          "endDate": "2026-10-19",
+          "totalIncome": 3000,
+          "incomeCount": 1,
+          "totalExpense": 1150.5,
+          "expenseCount": 1,
+          "net": 1849.5
+         },
+         "data": [
+          {
+           "type": "expense",
+           "id": "884",
+           "description": "Ekim elektrik faturası",
+           "amount": 1150.5,
+           "paymentType": "Nakit",
+           "paymentTypeID": "",
+           "date": "2026-10-18",
+           "time": "14:22:05",
+           "categoryID": "GG7A1",
+           "categoryName": "Elektrik",
+           "transactionRef": "f3a91c07"
+          },
+          {
+           "type": "income",
+           "id": "412",
+           "description": "Depo kira geliri",
+           "amount": 3000,
+           "paymentType": "Havale",
+           "paymentTypeID": "7",
+           "date": "2026-10-15",
+           "time": "09:10:00",
+           "categoryID": "GG9C4",
+           "categoryName": "Kira Geliri",
+           "transactionRef": "7be20d14"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Geçersiz istek. Mesajı okuyup isteği düzeltin; tekrar göndermeyin.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "e0": {
+          "summary": "Tarih biçimi",
+          "value": {
+           "status": false,
+           "message": "Tarih biçimi YYYY-MM-DD olmalıdır."
+          }
+         },
+         "e1": {
+          "summary": "Aralık çok uzun",
+          "value": {
+           "status": false,
+           "message": "Tarih aralığı en fazla 1 yıl olabilir."
+          }
+         },
+         "e2": {
+          "summary": "Tür hatalı",
+          "value": {
+           "status": false,
+           "message": "type income, expense ya da all olmalıdır."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  },
+  "/api/incomeExpenses#categories": {
+   "post": {
+    "tags": [
+     "Gelir-gider"
+    ],
+    "summary": "Gelir-gider türlerini listele",
+    "operationId": "incomeExpenses_categories",
+    "description": "Aktif gelir ve gider türlerini döner. `categoryID` değeri Gelir ve giderleri listele işleminde filtre olarak kullanılır.\n\n**Maliyet:** 10 puan. **Önbellek:** 300 sn.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "processType": {
+          "type": "string",
+          "description": "İşlem türü.",
+          "enum": [
+           "categories"
+          ]
+         }
+        },
+        "required": [
+         "processType"
+        ]
+       },
+       "examples": {
+        "ornek": {
+         "summary": "Liste",
+         "value": {
+          "processType": "categories"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Başarılı",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "boolean",
+           "example": true
+          },
+          "message": {
+           "type": "string",
+           "example": "İstek başarılı"
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "categoryID": {
+              "type": [
+               "number",
+               "string"
+              ],
+              "description": "Tür kodu. Sayısal kodlar sayı olarak dönebilir; metin olarak karşılaştırın."
+             },
+             "categoryName": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        },
+        "example": {
+         "status": true,
+         "message": "İstek başarılı",
+         "data": [
+          {
+           "categoryID": "GG7A1",
+           "categoryName": "Elektrik"
+          },
+          {
+           "categoryID": "GG7B2",
+           "categoryName": "Kira"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Expired"
+     },
+     "404": {
+      "$ref": "#/components/responses/MissingProcessType"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/MissingCredentials"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "Branch-ID": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "Branch-ID",
+    "description": "Mağaza kodu (örn. U123456789)."
+   },
+   "Api-Key": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "Api-Key",
+    "description": "Api Key"
+   },
+   "Secret-Key": {
+    "type": "apiKey",
+    "in": "header",
+    "name": "Secret-Key",
+    "description": "Secret Key"
+   }
+  },
+  "schemas": {
+   "Error": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "example": false
+     },
+     "message": {
+      "type": "string",
+      "description": "Türkçe hata mesajı."
+     }
+    },
+    "required": [
+     "status",
+     "message"
+    ]
+   }
+  },
+  "responses": {
+   "Unauthorized": {
+    "description": "Anahtarlar hatalı. `X-BP-Auth` başlığı sebebi söyler.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      },
+      "examples": {
+       "e0": {
+        "summary": "Anahtar hatalı",
+        "value": {
+         "status": false,
+         "message": "Mağaza kodu ile Api ve Secret Key'ler uyuşmuyor."
+        }
+       }
+      }
+     }
+    }
+   },
+   "Expired": {
+    "description": "API modül süresi doldu (3 günlük ek süre de bitti).",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      },
+      "examples": {
+       "e0": {
+        "summary": "Süre doldu",
+        "value": {
+         "status": false,
+         "message": "API kullanım süreniz 01.10.2026 tarihinde sona erdi. Yenilemek için BenimPOS > Entegrasyonlar > API Entegrasyonu satırındaki \"Süre Uzat\" düğmesini kullanın."
+        }
+       }
+      }
+     }
+    }
+   },
+   "MissingProcessType": {
+    "description": "`processType` gönderilmedi.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      },
+      "examples": {
+       "e0": {
+        "summary": "processType yok",
+        "value": {
+         "status": false,
+         "message": "İşlem türü boş olamaz."
+        }
+       }
+      }
+     }
+    }
+   },
+   "TooManyRequests": {
+    "description": "Limit aşıldı ya da erişim durduruldu. `Retry-After` kadar bekleyin.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      },
+      "examples": {
+       "e0": {
+        "summary": "Dakikalık limit",
+        "value": {
+         "status": false,
+         "message": "Dakikalık kullanım limitiniz doldu."
+        }
+       },
+       "e1": {
+        "summary": "Saniyelik limit",
+        "value": {
+         "status": false,
+         "message": "Çok fazla istek. Lütfen yavaşlayın."
+        }
+       },
+       "e2": {
+        "summary": "Günlük kota",
+        "value": {
+         "status": false,
+         "message": "Günlük kullanım kotanız doldu."
+        }
+       },
+       "e3": {
+        "summary": "Erişim durduruldu",
+        "value": {
+         "status": false,
+         "message": "Erişiminiz geçici olarak durdurulmuştur. Lütfen destek ile iletişime geçin."
+        }
+       }
+      }
+     }
+    }
+   },
+   "MissingCredentials": {
+    "description": "Kimlik başlıklarından biri eksik. `X-BP-Missing` başlığı hangisi olduğunu söyler.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      },
+      "examples": {
+       "e0": {
+        "summary": "Başlık eksik",
+        "value": {
+         "status": false,
+         "message": "Branch ID, Api Key ve Secret Key alanları boş olamaz."
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}
