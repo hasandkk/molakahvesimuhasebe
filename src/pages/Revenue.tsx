@@ -243,7 +243,7 @@ export default function Revenue() {
                         <span className={`w-6 shrink-0 text-center text-sm font-semibold ${i < 3 ? 'text-gold-600' : 'text-stone-400'}`}>{i + 1}</span>
                         <Avatar name={s.names[0]} size="sm" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-stone-900">{s.names.join(' + ')}</span>
+                          <span className="block truncate text-sm font-semibold text-stone-900">{s.names.join(' + ')}{s.bitti ? ' ☕' : ''}</span>
                           <span className="block truncate text-xs text-stone-500">
                             {s.sales} satış{s.stand ? ` · ${s.stand}` : ''}
                           </span>

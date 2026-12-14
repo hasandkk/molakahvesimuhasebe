@@ -110,7 +110,7 @@ export function GunSonuCard() {
                   {data.ranking.map((r, i) => (
                     <li key={r.names.join('|')} className="flex items-baseline gap-2 text-sm">
                       <span className={`w-5 shrink-0 text-right font-semibold ${i < 3 ? 'text-gold-600' : 'text-stone-400'}`}>{i + 1}.</span>
-                      <span className="min-w-0 flex-1 truncate text-stone-900">{r.names.join(' + ')}</span>
+                      <span className="min-w-0 flex-1 truncate text-stone-900">{r.names.join(' + ')}{r.bitti ? ' ☕' : ''}</span>
                       <span className="shrink-0 font-semibold tabular-nums text-stone-900">{money(r.revenue)}</span>
                       <span className="w-14 shrink-0 text-right text-xs text-stone-500">{r.sales} satış</span>
                     </li>

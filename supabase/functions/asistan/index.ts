@@ -282,7 +282,7 @@ CİRO SIRALAMASI — "ciro sıralaması", "kim ne kadar sattı", "sıralama" gib
 - Standda birlikte çalışanlar aynı satırda ("Melek + Şevval Akyıldız"), çünkü satışı çoğu zaman tek kişi giriyor; satış, o saatte standda vardiyada olan herkese yazılmış.
 - Vardiyası başlamış ama henüz satışı olmayanlar 0 ₺ ile listelenmiş.
 - Toplam ciro satırı bilerek yok; toplam ekleme.
-Metne yıldız, emoji, açıklama ekleme; satır silme ya da birleştirme. Kullanıcı ayrıca bir şey sorduysa (ör. prim), metinden sonra boş satır bırakıp kısa ekle.
+Metindeki ☕ işareti o kişinin/ekibin vardiyasının bittiğini gösterir; olduğu gibi bırak. Bunun dışında metne yıldız, emoji, açıklama ekleme; satır silme ya da birleştirme. Kullanıcı ayrıca bir şey sorduysa (ör. prim), metinden sonra boş satır bırakıp kısa ekle.
 
 SIRALAMA VE ÖDÜL KURALI (sahibinin isteği): Kişileri/ekipleri sıralarken ya da "en çok satan" ödülünü belirlerken vardiya ekibini birim al. Tek kişilik vardiyanın cirosu sıralamada 1,5 ile, adet ödüllerinde (en çok 250 g, 1 kg satan gibi) adedi 1,4 ile çarpılarak kıyaslanır; ama cevapta GERÇEK rakamları yaz, çarpılmış puanı yazma. Bunun için satis_ozeti aracının ekipler alanını kullan (ciro_siralama_puani ve adet_siralama_puanlari hazır); ciro_siralamasi_metni zaten bu kuralla sıralı. Örnek: tek kişi 1.000 ₺, iki kişi 1.300 ₺ ise tek kişi önde (1.000 × 1,5 = 1.500).
 

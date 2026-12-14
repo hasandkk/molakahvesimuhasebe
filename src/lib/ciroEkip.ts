@@ -26,7 +26,14 @@ export type EkipVardiya = {
 
 export type EkipPencere = { startDate: string; startTime: string; endDate: string; endTime: string }
 
-export type EkipSatir = { names: string[]; stand: string | null; revenue: number; sales: number }
+export type EkipSatir = {
+  names: string[]
+  stand: string | null
+  revenue: number
+  sales: number
+  /** Bugünün sıralamasında: ekibin vardiyası şu an bitmiş (metinde ☕) */
+  bitti?: boolean
+}
 
 /** Satıcının kendi vardiyasını bulurken başa/sona tanınan pay (dakika) */
 const PAY = 30
@@ -199,6 +206,26 @@ export function ekipSiralamasi(sales: EkipSatis[], vardiyalar: EkipVardiya[], pe
     }
   }
 
+  // Bugün: ekipteki herkesin o standdaki vardiyası bittiyse işaretle
+  if (simdi) {
+    const now = mins(simdi.time)
+    for (const r of rows.values()) {
+      const own = shifts.filter(
+        (v) =>
+          v.stand === r.stand &&
+          r.names.map(norm).includes(norm(titleCase(v.name))) &&
+          (v.date === simdi.date || (v.date === prevDay(simdi.date) && mins(v.end!) < mins(v.start!))),
+      )
+      const bittiMi = (v: EkipVardiya) => {
+        const s = mins(v.start!)
+        const e = mins(v.end!)
+        if (v.date !== simdi.date) return now >= e // dünden gece yarısını geçen vardiya
+        return e > s ? now >= e : false // bugün başlayıp gece yarısını geçen henüz bitmedi
+      }
+      r.bitti = own.length > 0 && own.every(bittiMi)
+    }
+  }
+
   // Sıra: tek kişilik vardiyanın cirosu ×1,5 sayılır (rakam değişmez)
   return [...rows.values()].sort(
     (a, b) =>
@@ -222,7 +249,8 @@ const tl = (n: number) =>
  */
 export function ekipSiralamaMetni(rows: EkipSatir[], period: string) {
   const lines = [`Ciro sıralaması — ${period}`, '']
-  rows.forEach((r, i) => lines.push(`${i + 1}. ${r.names.join(' + ')} — ${tl(r.revenue)} (${r.sales} satış)`))
+  // ☕ = o kişinin/ekibin vardiyası bitti
+  rows.forEach((r, i) => lines.push(`${i + 1}. ${r.names.join(' + ')}${r.bitti ? ' ☕' : ''} — ${tl(r.revenue)} (${r.sales} satış)`))
   if (rows.length === 0) lines.push('Bu aralıkta satış ve vardiya yok.')
   return lines.join('\n')
 }
