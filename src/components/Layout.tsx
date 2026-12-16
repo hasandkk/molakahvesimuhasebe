@@ -39,6 +39,7 @@ function usePrefetchPages() {
       void import('../pages/Settings')
       void import('../pages/Revenue')
       void import('../pages/Analysis')
+      void import('../pages/PrimDefteri')
       void import('../pages/Assistant')
     }
     const idle = window.requestIdleCallback
@@ -86,6 +87,7 @@ const MORE_GROUPS = [
     items: [
       { to: '/maas', label: 'Maaş', hint: 'Haftalık maaş, prim, avans', Icon: IconPayroll, end: false },
       { to: '/harcama', label: 'Harcama', hint: 'Kira, maaş, faturalar, tüm harcamalar', Icon: IconExpenses, end: false },
+      { to: '/prim-defteri', label: 'Prim defteri', hint: 'Günün primleri ve kazananlar, serbest not', Icon: IconPayroll, end: false },
       { to: '/ekip', label: 'Ekip', hint: 'Çalışanlar, standlara göre', Icon: IconTeam, end: false },
     ],
   },

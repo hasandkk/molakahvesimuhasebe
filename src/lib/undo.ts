@@ -4,7 +4,7 @@ import { supabase } from './supabase'
  * Silmeyi geri alabilmek için: satır (ve bağlı alt satırlar) silinmeden önce
  * okunur, silinir; dönen restore() hepsini aynı kimliklerle geri yazar.
  */
-type Table = 'shift_assignments' | 'employee_bonuses' | 'employee_advances' | 'payments' | 'recurring_payments' | 'stock_transfers'
+type Table = 'shift_assignments' | 'employee_bonuses' | 'employee_advances' | 'payments' | 'recurring_payments' | 'stock_transfers' | 'prim_defteri'
 
 type Row = Record<string, unknown>
 

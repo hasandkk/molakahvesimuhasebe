@@ -28,6 +28,7 @@ export const BACKUP_TABLES = [
   'revenue_targets',
   'prim_onerileri',
   'asistan_geri_bildirim',
+  'prim_defteri',
   'daily_revenues',
   'cash_movements',
   'cash_counts',

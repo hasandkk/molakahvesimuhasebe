@@ -399,6 +399,24 @@ create trigger expenses_updated_at
   for each row execute function public.set_updated_at();
 
 -- ---------------------------------------------------------------------
+-- prim_defteri — günlük prim notları (serbest): o gün hangi primler
+--   kondu, kim kazandı (serbest metin: birden fazla kişi, bölüşme…).
+-- ---------------------------------------------------------------------
+create table if not exists public.prim_defteri (
+  id          uuid primary key default gen_random_uuid(),
+  tarih       date not null,
+  prim        text not null,
+  tutar       numeric(12,2),
+  kazanan     text,
+  notlar      text,
+  sira        int not null default 0,
+  created_by  uuid references auth.users(id) default auth.uid(),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists prim_defteri_tarih_idx on public.prim_defteri (tarih);
+
+-- ---------------------------------------------------------------------
 -- prim_onerileri — Analiz > Prim önerisi: yıldızlanan / silinen öneriler
 --   ve yapay zekanın verdiği yeni öneriler. key: 'kural:<başlık>' ya da
 --   'yapay:<uuid>'.
@@ -920,7 +938,7 @@ declare
     'payroll_settings', 'employee_bonuses', 'employee_advances',
     'stock_sales', 'stock_sale_items',
     'expenses', 'recurring_payments', 'payments', 'revenue_targets',
-    'prim_onerileri', 'asistan_geri_bildirim'
+    'prim_onerileri', 'asistan_geri_bildirim', 'prim_defteri'
   ];
 begin
   foreach t in array tables loop

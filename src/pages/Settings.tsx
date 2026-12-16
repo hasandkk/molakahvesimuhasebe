@@ -770,6 +770,7 @@ const TABLE_LABELS: Record<string, string> = {
   revenue_targets: 'Ciro hedefleri',
   prim_onerileri: 'Prim önerileri',
   asistan_geri_bildirim: 'Asistan geri bildirimleri',
+  prim_defteri: 'Prim defteri',
   daily_revenues: 'Günlük ciro (eski)',
   cash_movements: 'Kasa hareketleri (eski)',
   cash_counts: 'Kasa sayımları (eski)',
