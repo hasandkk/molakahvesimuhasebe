@@ -26,8 +26,15 @@ type Kayit = {
   sira: number
 }
 
+/** Yazı uzadıkça kutu da uzasın (yana/aşağı kaydırma olmasın) */
+function uzat(el: HTMLTextAreaElement | null) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
+
 const textareaClass =
-  'w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 placeholder:text-stone-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20'
+  'w-full resize-none overflow-hidden rounded-xl border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 placeholder:text-stone-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20'
 
 async function gunKayitlari(tarih: string): Promise<Kayit[]> {
   const { data, error } = await supabase
@@ -124,7 +131,7 @@ export default function PrimDefteri() {
             <Input
               value={yeniPrim}
               onChange={(e) => setYeniPrim(e.target.value)}
-              placeholder="Ör. En çok 250 gr satan, 14:00–18:00 en yüksek ciro"
+              placeholder="Ör. En çok 250 gr satan"
               onKeyDown={(e) => e.key === 'Enter' && void ekle()}
             />
           </Field>
@@ -231,16 +238,23 @@ function PrimSatiri({ kayit, onChanged }: { kayit: Kayit; onChanged: () => void 
         Kim kazandı
         <textarea
           value={kazanan}
-          onChange={(e) => setKazanan(e.target.value)}
+          onChange={(e) => {
+            setKazanan(e.target.value)
+            uzat(e.target)
+          }}
+          ref={uzat}
           onBlur={() => void kaydet()}
           rows={1}
-          placeholder="Serbest yaz: Duygu · Cemre + Melek bölüştü · kimse"
+          placeholder="Ör. Duygu ya da kimse"
           className={`mt-1 ${textareaClass}`}
         />
       </label>
       <label className="mt-2 block text-xs font-medium text-stone-600">
         Not
-        <textarea value={notlar} onChange={(e) => setNotlar(e.target.value)} onBlur={() => void kaydet()} rows={1} placeholder="İsteğe bağlı" className={`mt-1 ${textareaClass}`} />
+        <textarea ref={uzat} value={notlar} onChange={(e) => {
+          setNotlar(e.target.value)
+          uzat(e.target)
+        }} onBlur={() => void kaydet()} rows={1} placeholder="İsteğe bağlı" className={`mt-1 ${textareaClass}`} />
       </label>
       <div className="mt-1.5 flex items-center justify-between">
         <span className="text-xs text-emerald-700">{kaydedildi ? 'Kaydedildi' : ''}</span>
