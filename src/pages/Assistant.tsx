@@ -20,17 +20,21 @@ const SUGGESTIONS = [
   'Bugün 1kg satışları kimde?',
   'Dün stand stand ciro',
   'Bu hafta en çok satan 3 kişi',
+  'Bu hafta kime ne ödeyeceğim?',
+  'Bu ay hangi ödemeler gecikti?',
+  'Geçen haftaya göre nasılız?',
 ]
 
 /** Asistan başka bir ekrandaki düğmeyle açıldıysa o ekrana uygun sorular önce gelir */
 const CONTEXT: [string, string[]][] = [
   ['/vardiya', ['Bugün kim hangi standda?', 'Yarın kimler çalışıyor?', 'Bu hafta en çok vardiya yapan kim?']],
   ['/ciro', ['Şu an ciro sıralaması', 'Dün bu saate göre nasılız?', 'Bugün saat saat ciro']],
-  ['/maas', ['Bu hafta en çok satan 3 kişi', "Bugün 10'dan fazla 1kg satan var mı?", 'Bu hafta kim kaç vardiya yaptı?']],
-  ['/stok', ['Bugün hangi üründen kaç tane satıldı?', 'Bu hafta 250g ve 1kg satışları']],
+  ['/maas', ['Bu hafta kime ne ödeyeceğim?', 'Avansı olan var mı?', 'Bu hafta kim kaç prim aldı?']],
+  ['/stok', ['Stokta azalan ürün var mı?', 'Bugün hangi üründen kaç tane satıldı?', 'Bu hafta 250g ve 1kg satışları']],
+  ['/prim-defteri', ['Bu hafta prim defterinde kim ne kazandı?', 'Bu ay en çok prim kazanan kim?']],
   ['/karsilastirma', ['Bana prim öner', 'Geçen haftaya göre hangi stand düştü?', 'Bu ay en iyi gün hangisiydi?']],
   ['/ekip', ['Bu hafta en çok satan 3 kişi', 'Bu hafta kim kaç vardiya yaptı?']],
-  ['/harcama', ['Bu ayki ciro ne kadar?', 'Dün stand stand ciro']],
+  ['/harcama', ['Bu ay hangi ödemeler gecikti?', 'Bu hafta hangi ödemeler var?', 'Bu ay kira dahil ne ödedim?']],
 ]
 
 function suggestionsFor(from: string | undefined) {

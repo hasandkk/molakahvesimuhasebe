@@ -5,6 +5,7 @@ import { gramsInName, summarize } from './ozet.ts'
 import { generate } from './gemini.ts'
 import { adetPuani, ciroPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipVardiya } from './ekip.ts'
 import { kurallarMetni, primHesapla, tabloFor } from './prim.ts'
+import { hedefler, karsilastir, maas, odemeler, primDefteri, stok, tanimlar, type SatisCek } from './veri.ts'
 
 /**
  * Mola asistanı — Gemini ile sohbet, veriyi araçlarla çeker.
@@ -18,7 +19,7 @@ import { kurallarMetni, primHesapla, tabloFor } from './prim.ts'
  */
 
 const DEFAULT_BRANCH_ID = 'U267018323'
-const MAX_TOOL_ROUNDS = 5
+const MAX_TOOL_ROUNDS = 6
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -90,6 +91,69 @@ const TOOLS = [
           },
           required: ['baslangic_tarih', 'bitis_tarih'],
         },
+      },
+      {
+        name: 'maas',
+        description:
+          "Maaş ekranındaki hesap: kişi kişi çalıştığı gün, yevmiye, prim (kademe primleri dahil, maaşa eklenmiş olanlar), avans, ödenecek tutar ve devreden avans; prim ve avansların tek tek dökümü. Tarih verilmezse sıradaki haftalık ödemenin dönemi (ödeme gününden önceki 7 gün) alınır. 'Bu hafta kime ne ödeyeceğim', 'Duygu'nun maaşı', 'avansı var mı', 'kim kaç prim aldı (maaşa eklenen)' sorularında kullan.",
+        parameters: {
+          type: 'object',
+          properties: {
+            odeme_tarihi: { type: 'string', description: 'YYYY-MM-DD, haftalık ödeme günü. Geçen haftanın ödemesi için ödeme gününün 7 gün öncesi.' },
+            baslangic_tarih: { type: 'string', description: 'YYYY-MM-DD; serbest aralık için (verilirse odeme_tarihi yok sayılır)' },
+            bitis_tarih: { type: 'string', description: 'YYYY-MM-DD' },
+          },
+        },
+      },
+      {
+        name: 'odemeler',
+        description:
+          'Harcamalar/ödemeler: kira, maaş, fatura, vergi, malzeme vb. Dönemdeki ödenen ve bekleyen ödemeler, gecikmiş ödemeler, kategori toplamları ve düzenli ödeme takvimi. Tarih verilmezse bu ay. "Ne harcadım", "hangi ödemeler gecikti", "bu ay kira" gibi sorularda kullan.',
+        parameters: { type: 'object', properties: { baslangic_tarih: { type: 'string', description: 'YYYY-MM-DD' }, bitis_tarih: { type: 'string', description: 'YYYY-MM-DD' } } },
+      },
+      {
+        name: 'prim_defteri',
+        description:
+          'Sahibinin günlük tuttuğu prim defteri: o gün konan primler (ör. en çok 250 gr satan), tutarı, kazananı (serbest yazı) ve notu. Tarih verilmezse son 7 gün. "Bu hafta prim defterinde kim ne kazandı" gibi sorularda kullan.',
+        parameters: { type: 'object', properties: { baslangic_tarih: { type: 'string', description: 'YYYY-MM-DD' }, bitis_tarih: { type: 'string', description: 'YYYY-MM-DD' } } },
+      },
+      {
+        name: 'hedefler',
+        description: 'Ciro ekranındaki günlük stand hedefleri ve o gün gerçekleşen ciro, yüzde ve kalan tutar. Tarih verilmezse bugün.',
+        parameters: { type: 'object', properties: { tarih: { type: 'string', description: 'YYYY-MM-DD' } } },
+      },
+      {
+        name: 'karsilastir',
+        description:
+          'İki dönemin cirosunu kıyaslar (A ile B): toplam, stand stand ciro, günlük ciro, haftanın günlerine göre ortalama ve yüzde değişim. "Bu hafta geçen haftaya göre", "bu ay geçen aya göre", "hangi gün en iyi" sorularında kullan. Her dönem en fazla 62 gün.',
+        parameters: {
+          type: 'object',
+          properties: {
+            a_baslangic: { type: 'string', description: 'YYYY-MM-DD (yeni dönem)' },
+            a_bitis: { type: 'string', description: 'YYYY-MM-DD' },
+            b_baslangic: { type: 'string', description: 'YYYY-MM-DD (kıyaslanan eski dönem)' },
+            b_bitis: { type: 'string', description: 'YYYY-MM-DD' },
+          },
+          required: ['a_baslangic', 'a_bitis', 'b_baslangic', 'b_bitis'],
+        },
+      },
+      {
+        name: 'stok',
+        description:
+          'Uygulamadaki stok durumu, stand stand ve ürün ürün: son sayım, gelen/giden transfer, satılan, kalan; o gün sayım yapıldıysa fark. Tarih verilmezse bugün.',
+        parameters: {
+          type: 'object',
+          properties: {
+            tarih: { type: 'string', description: 'YYYY-MM-DD' },
+            stand: { type: 'string', description: 'İsteğe bağlı; stand adının bir parçası (ör. Kelkit)' },
+          },
+        },
+      },
+      {
+        name: 'tanimlar',
+        description:
+          'Çalışan listesi (aktif mi, ana standı, ücret türü, yevmiyesi), standlar, ürünler ve fiyatları, maaş kuralı. Kim çalışıyor, fiyat ne gibi sorularda kullan.',
+        parameters: { type: 'object', properties: {} },
       },
     ],
   },
@@ -253,6 +317,23 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
         saat: r.start_time ? `${String(r.start_time).slice(0, 5)}–${String(r.end_time ?? '').slice(0, 5)}` : 'eğitim',
       }))
     }
+    const now = istanbulNow()
+    const satis: SatisCek = async (from, to) => {
+      const range = validateRange({
+        startDate: from,
+        startTime: '00:00:00',
+        endDate: to >= now.date ? now.date : to,
+        endTime: to >= now.date ? now.time : '23:59:59',
+      })
+      return (await listSales(ctx.creds, range)).sales
+    }
+    if (name === 'maas') return await maas(ctx.db, args, now.date)
+    if (name === 'odemeler') return await odemeler(ctx.db, args, now.date)
+    if (name === 'prim_defteri') return await primDefteri(ctx.db, args, now.date)
+    if (name === 'hedefler') return await hedefler(ctx.db, args, now.date, now.time, satis)
+    if (name === 'karsilastir') return await karsilastir(ctx.db, args, now.date, now.time, satis)
+    if (name === 'stok') return await stok(ctx.db, args, now.date)
+    if (name === 'tanimlar') return await tanimlar(ctx.db)
     return { hata: `Bilinmeyen araç: ${name}` }
   } catch (e) {
     return { hata: e instanceof Error ? e.message : String(e) }
@@ -268,7 +349,9 @@ function systemPrompt(ekler = '') {
 Şu an: ${now.date} (${now.longTr}), saat ${now.time.slice(0, 5)} (Türkiye saati). "Bugün", "şu an", "dün", "bu hafta" (pazartesiden başlar) gibi ifadeleri buna göre tarihe çevir. "Şu an" / "şu ana kadar" = bugün 00:00:00'dan şimdiki saate kadar.
 
 Kurallar:
-- Rakamları ASLA tahmin etme; her ciro/satış/prim sorusunda satis_ozeti aracını çağır, sadece dönen sayıları kullan.
+- Rakamları ASLA tahmin etme; her soruda ilgili aracı çağır, sadece dönen sayıları kullan. Uygulamadaki her veriye araçlarla ulaşabilirsin; "bilmiyorum" demeden önce uygun aracı çağır, sahibine verisi uygulamada olan bir şeyi sorma.
+- Hangi araç: ciro, satış, kim ne sattı, ciro sıralaması, kademe primi → satis_ozeti. Maaş, ödenecek, avans, maaşa eklenmiş primler → maas. Kira, fatura, harcama, gecikmiş ödeme → odemeler. Günlük el ile yazılan primler ve kazananları → prim_defteri. Hedefe ne kaldı → hedefler. Geçen haftaya/aya göre, en iyi gün → karsilastir. Stokta ne kaldı → stok. Çalışan listesi, yevmiye, ürün fiyatları → tanimlar. Kim hangi standda → vardiyalar. Gerekirse birden çok aracı birlikte kullan.
+- Maaş ve ödemelerde de para biçimi 12.450 ₺; maaş sorusunda dönemi ve ödeme gününü belirt.
 - Ürün adları BenimPOS'tan büyük harfle gelir ("MOLA KAHVESİ-250G"). Gramaj sorularında ekipler (vardiya ekibi) alanındaki gramaj_adetleri'ni kullan; paketler orada zaten ayrıştırılmış.
 - Çalışan adları BenimPOS'ta büyük harf (DUYGU); vardiya kayıtlarında normal yazılır (Duygu) — aynı kişi say.
 - Satış kaydında stand bilgisi yok. Stand sorulursa vardiyalar aracıyla kişinin o saatte hangi standda olduğunu bul ve öyle hesapla; bunu yaptığını kısaca belirt.
