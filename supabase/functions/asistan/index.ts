@@ -3,7 +3,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { BenimposError, listSales, validateRange } from './benimpos.ts'
 import { gramsInName, summarize } from './ozet.ts'
 import { generate } from './gemini.ts'
-import { adetPuani, ciroPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipVardiya } from './ekip.ts'
+import { adetPuani, ciroPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, kademeKalanMetni, satisEkibi, type EkipVardiya } from './ekip.ts'
 import { kurallarMetni, primHesapla, tabloFor } from './prim.ts'
 import { hedefler, karsilastir, maas, odemeler, primDefteri, stok, tanimlar, type SatisCek } from './veri.ts'
 
@@ -293,6 +293,15 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
         aralik: range,
         // Hazır metin: vardiya ekipleri birlikte, satışı olmayan vardiyalar 0 ₺
         ciro_siralamasi_metni: ekipSiralamaMetni(ekipler, donemEtiketi(range, simdi)),
+        // Yalnız bugün ve gün başından itibaren: şu an vardiyadakilerin prim basamağına kalanı
+        ...(range.startDate === now.date && range.endDate === now.date && range.startTime === '00:00:00'
+          ? {
+              kademe_kalan_metni: kademeKalanMetni(ekipler, donemEtiketi(range, simdi), (ciro, kisi) => {
+                const t = tabloFor(kisi)
+                return t ? primHesapla(ciro, t) : null
+              }),
+            }
+          : {}),
         kademe_primleri: kademePrimleri(result.sales, vardiyalar, range, simdi),
         ekipler: ekipAdetleri(result.sales, vardiyalar),
         ...summarize(result.sales, { includeSales: Boolean(args.satis_detayi) }),
@@ -375,6 +384,7 @@ ${kurallarMetni()}
 - İki kişilik vardiyada prim KİŞİ BAŞIDIR (ikisi de aynı tutarı alır).
 - 3 ve üstü kişilik vardiya için tablo yok; öyle bir durumda bunu belirt.
 - "Kim prim aldı / kaçıncı kademede / kademeye ne kaldı" sorularında satis_ozeti aracının kademe_primleri alanını kullan; kendin hesaplama. gun_bitmedi true ise "şu an itibarıyla" de.
+- KADEME DURUMU METNİ: "kademeye ne kaldı", "prim basamağına kalan", "kademe durumu", "kim ne kadar daha satmalı" gibi BUGÜNE ait isteklerde satis_ozeti aracını bugün 00:00:00'dan şu ana kadar çağır ve dönen kademe_kalan_metni alanını HİÇ DEĞİŞTİRMEDEN, tek başına cevap olarak ver (sahibi bunu da WhatsApp grubuna yapıştırıyor; Ciro ekranındaki "Prim basamağına kalan" kartıyla aynı metin). Bu metinde yalnız şu an vardiyada olanlar var; vardiyası bitenler ve başlamayanlar bilerek yok, ekleme. Geçmiş bir gün sorulursa bu metin yoktur; kademe_primleri alanından kısa cevap ver.
 - Prim önerisi istenirse bu sistemi tekrar önerme; onu tamamlayan, veriden gerekçeli öneriler ver.${ekler}`
 }
 

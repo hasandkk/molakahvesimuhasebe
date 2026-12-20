@@ -34,6 +34,8 @@ export type EkipSatir = {
   sales: number
   /** Bugünün sıralamasında: ekibin vardiyası şu an bitmiş (metinde ☕) */
   bitti?: boolean
+  /** Bugünün sıralamasında: ekipten biri şu an o standda vardiyada */
+  simdiVardiyada?: boolean
 }
 
 /** Satıcının kendi vardiyasını bulurken başa/sona tanınan pay (dakika) */
@@ -224,6 +226,7 @@ export function ekipSiralamasi(sales: EkipSatis[], vardiyalar: EkipVardiya[], pe
         return e > s ? now >= e : false // bugün başlayıp gece yarısını geçen henüz bitmedi
       }
       r.bitti = own.length > 0 && own.every(bittiMi)
+      r.simdiVardiyada = own.some((v) => covers(v, simdi.date, now))
     }
   }
 
@@ -281,4 +284,42 @@ export function donemEtiketi(p: EkipPencere, simdi?: { date: string; time: strin
   if (fullDay) return long(p.startDate)
   const end = upToNow ? nowHm : p.endTime >= '23:59' ? '24:00' : hm(p.endTime)
   return `${long(p.startDate)}, ${hm(p.startTime)}–${end}`
+}
+
+/**
+ * Şu an vardiyada olan ekiplerin bir sonraki prim basamağına kalan cirosu
+ * (WhatsApp'a yapıştırılacak metin). Vardiyası bitenler ve henüz başlamayanlar
+ * yazılmaz. Prim hesabı dışarıdan verilir (prim.ts'e bağımlılık olmasın).
+ *
+ * Kademe durumu — 20 Aralık 2026 Pazar, saat 15:40 itibarıyla
+ *
+ * Duygu (Kelkit Vadisi): 8.200 ₺
+ * 2. kademe (400 ₺) için 800 ₺ kaldı
+ *
+ * Melek + Şevval (Ziyade Opet): 13.000 ₺ · şu an 2. kademe, kişi başı 400 ₺
+ * 3. kademe (kişi başı 800 ₺) için 3.800 ₺ kaldı
+ */
+export function kademeKalanMetni(
+  rows: EkipSatir[],
+  period: string,
+  hesapla: (ciro: number, kisi: number) => { kademe: number; primKisi: number; sonraki: { prim: number; kalan: number } } | null,
+) {
+  const lines = [`Kademe durumu — ${period}`]
+  const aktif = rows.filter((r) => r.simdiVardiyada)
+  for (const r of aktif) {
+    const p = hesapla(r.revenue, r.names.length)
+    const kb = r.names.length > 1 ? 'kişi başı ' : ''
+    const ad = (k: number) => (k > 5 ? `Hedef üstü ${k - 5}. adım` : `${k}. kademe`)
+    lines.push('')
+    let bas = `${r.names.join(' + ')}${r.stand ? ` (${r.stand})` : ''}: ${tl(r.revenue)}`
+    if (p && p.primKisi > 0) bas += ` · şu an ${ad(p.kademe)}, ${kb}${tl(p.primKisi)}`
+    lines.push(bas)
+    lines.push(
+      p
+        ? `${ad(p.kademe + 1)} (${kb}${tl(p.sonraki.prim)}) için ${tl(Math.round(p.sonraki.kalan))} kaldı`
+        : `${r.names.length} kişilik vardiya için prim tablosu yok`,
+    )
+  }
+  if (!aktif.length) lines.push('', 'Şu an vardiyada kimse yok.')
+  return lines.join('\n')
 }
