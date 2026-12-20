@@ -3,6 +3,7 @@ import { nowIstanbul } from './date'
 import { gunPrimleri, NOT_ON_EK, type PrimSatir } from './kademePrim'
 import { fetchPosSales, PosError, titleCase, type PosSale } from './benimpos'
 import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipSatir, type EkipVardiya } from './ciroEkip'
+import type { ListeBolum } from './paylasimGorsel'
 
 /**
  * Gün sonu özeti: ciro sıralaması (vardiya ekibine göre), stand stand
@@ -166,4 +167,54 @@ export function gunSonuMetni(r: Omit<GunSonu, 'fetchedAt'>) {
     elle.forEach((b) => lines.push(`${b.name} — ${tl(b.amount)}${b.note ? ` (${b.note})` : ''}`))
   }
   return lines.join('\n')
+}
+
+/** Gün sonu görseli için bölümler (görselde ve metinde aynı içerik) */
+export function gunSonuBolumleri(r: Omit<GunSonu, 'fetchedAt'>): ListeBolum[] {
+  const bolumler: ListeBolum[] = [
+    {
+      baslik: 'Ciro sıralaması',
+      satirlar: r.ranking.map((e, i) => ({
+        sira: i + 1,
+        sol: `${e.names.join(' + ')}${e.bitti ? ' ☕' : ''}`,
+        alt: `${e.sales} satış${e.stand ? ` · ${e.stand}` : ''}`,
+        sag: tl(Math.round(e.revenue)),
+      })),
+      bos: 'Satış ve vardiya yok.',
+    },
+    {
+      baslik: 'Standlar',
+      satirlar: r.stands.map((s) => ({ sol: s.stand, alt: `${s.sales} satış`, sag: tl(Math.round(s.revenue)) })),
+      bos: 'Satış yok.',
+    },
+    {
+      baslik: 'En çok satanlar',
+      satirlar: [
+        ...(r.grams.length ? [{ sol: r.grams.map(([g, n]) => `${g}: ${n}`).join(' · ') }] : []),
+        ...r.products.map((p, i) => ({ sira: i + 1, sol: p.name, sag: `${p.quantity} adet` })),
+      ],
+      bos: 'Satış yok.',
+    },
+    {
+      baslik: 'Kademe primleri',
+      satirlar: r.kademe.map((k) => {
+        const s = k.sonuc
+        const kb = k.names.length > 1 ? 'kişi başı ' : ''
+        return {
+          sol: k.names.join(' + '),
+          alt: !s
+            ? `${tl(Math.round(k.ciro))} ciro · prim tablosu yok`
+            : s.primKisi > 0
+              ? `${tl(Math.round(k.ciro))} ciro · ${s.kademe > 5 ? 'hedef üstü' : `${s.kademe}. kademe`}`
+              : `${tl(Math.round(k.ciro))} ciro · 1. kademeye ${tl(Math.round(s.sonraki.kalan))} kaldı`,
+          sag: s && s.primKisi > 0 ? `${kb}${tl(s.primKisi)}` : '—',
+          vurgu: Boolean(s && s.primKisi > 0),
+        }
+      }),
+      bos: 'Satış yok.',
+    },
+  ]
+  const elle = r.bonuses.filter((b) => !(b.note ?? '').startsWith(NOT_ON_EK))
+  if (elle.length) bolumler.push({ baslik: 'Diğer primler', satirlar: elle.map((b) => ({ sol: b.name, alt: b.note ?? undefined, sag: tl(b.amount) })) })
+  return bolumler
 }

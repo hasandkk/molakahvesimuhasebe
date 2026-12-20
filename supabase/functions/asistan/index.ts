@@ -5,7 +5,8 @@ import { gramsInName, summarize } from './ozet.ts'
 import { generate } from './gemini.ts'
 import { adetPuani, ciroPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, kademeKalanMetni, satisEkibi, type EkipVardiya } from './ekip.ts'
 import { kurallarMetni, primHesapla, tabloFor } from './prim.ts'
-import { hedefler, karsilastir, maas, odemeler, primDefteri, stok, tanimlar, type SatisCek } from './veri.ts'
+import { addDays, hedefler, karsilastir, maas, odemeler, primDefteri, stok, tanimlar, type SatisCek } from './veri.ts'
+import { haftaninOdulleri, odullerMetni } from './odul.ts'
 
 /**
  * Mola asistanı — Gemini ile sohbet, veriyi araçlarla çeker.
@@ -147,6 +148,15 @@ const TOOLS = [
             tarih: { type: 'string', description: 'YYYY-MM-DD' },
             stand: { type: 'string', description: 'İsteğe bağlı; stand adının bir parçası (ör. Kelkit)' },
           },
+        },
+      },
+      {
+        name: 'haftanin_yildizlari',
+        description:
+          'Haftanın yıldızları: haftanın yıldızı, haftanın vardiyası, en çok yükselen (geçen haftaya göre), kademe ustası, 250 gr / 500 gr / 1 kg şampiyonu, kıl payı; her biri gerekçesiyle. Analiz ekranındaki kartla aynı. Hafta pazartesiden başlar; verilmezse bu hafta (bugün şu ana kadar).',
+        parameters: {
+          type: 'object',
+          properties: { hafta_baslangic: { type: 'string', description: 'YYYY-MM-DD, o haftanın pazartesisi (geçen hafta için bu pazartesiden 7 gün önce)' } },
         },
       },
       {
@@ -343,6 +353,29 @@ async function runTool(name: string, args: Record<string, unknown>, ctx: Ctx): P
     if (name === 'karsilastir') return await karsilastir(ctx.db, args, now.date, now.time, satis)
     if (name === 'stok') return await stok(ctx.db, args, now.date)
     if (name === 'tanimlar') return await tanimlar(ctx.db)
+    if (name === 'haftanin_yildizlari') {
+      const gun = new Date(`${now.date}T12:00:00Z`).getUTCDay()
+      const buPzt = addDays(now.date, -((gun + 6) % 7))
+      const bas = typeof args.hafta_baslangic === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.hafta_baslangic) ? args.hafta_baslangic : buPzt
+      const bit = addDays(bas, 6) < now.date ? addDays(bas, 6) : now.date
+      const oncekiBas = addDays(bas, -7)
+      const [sales, shifts] = await Promise.all([satis(oncekiBas, bit), shiftsFor(ctx, oncekiBas, bit)])
+      const active = shifts.filter((v) => v.kind === 'vardiya' && v.start && v.end)
+      const rows = (sales as any[])
+        .filter((s) => !s.cancelled)
+        .map((s) => {
+          const e = satisEkibi(s, active)
+          return { date: s.date, time: s.time, amount: s.amount, stand: e.stand ?? 'Stand belirsiz', names: e.names, lines: s.lines ?? [] }
+        })
+      const buHafta = bas === buPzt
+      const d = { from: bas, to: bit }
+      // Bu haftaysa geçen haftanın aynı saatine kadar kıyaslanır
+      const onceki = buHafta ? { from: oncekiBas, to: addDays(bit, -7), untilTime: now.time } : { from: oncekiBas, to: addDays(bas, -1) }
+      const oduller = haftaninOdulleri(rows, shifts, d, onceki, now.date)
+      const fmt = (x: string) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${x}T12:00:00Z`))
+      const donem = `${fmt(bas)}–${fmt(addDays(bas, 6))}${buHafta ? `, ${now.time.slice(0, 5)} itibarıyla` : ''}`
+      return { donem, oduller, haftanin_yildizlari_metni: odullerMetni(oduller, donem) }
+    }
     return { hata: `Bilinmeyen araç: ${name}` }
   } catch (e) {
     return { hata: e instanceof Error ? e.message : String(e) }
@@ -385,6 +418,7 @@ ${kurallarMetni()}
 - 3 ve üstü kişilik vardiya için tablo yok; öyle bir durumda bunu belirt.
 - "Kim prim aldı / kaçıncı kademede / kademeye ne kaldı" sorularında satis_ozeti aracının kademe_primleri alanını kullan; kendin hesaplama. gun_bitmedi true ise "şu an itibarıyla" de.
 - KADEME DURUMU METNİ: "kademeye ne kaldı", "prim basamağına kalan", "kademe durumu", "kim ne kadar daha satmalı" gibi BUGÜNE ait isteklerde satis_ozeti aracını bugün 00:00:00'dan şu ana kadar çağır ve dönen kademe_kalan_metni alanını HİÇ DEĞİŞTİRMEDEN, tek başına cevap olarak ver (sahibi bunu da WhatsApp grubuna yapıştırıyor; Ciro ekranındaki "Prim basamağına kalan" kartıyla aynı metin). Bu metinde yalnız şu an vardiyada olanlar var; vardiyası bitenler ve başlamayanlar bilerek yok, ekleme. Geçmiş bir gün sorulursa bu metin yoktur; kademe_primleri alanından kısa cevap ver.
+- HAFTANIN YILDIZLARI: "haftanın yıldızları", "haftanın en iyileri", "bu hafta kim öne çıktı" gibi isteklerde haftanin_yildizlari aracını çağır ve dönen haftanin_yildizlari_metni alanını HİÇ DEĞİŞTİRMEDEN, tek başına cevap olarak ver (sahibi bunu WhatsApp grubuna yapıştırıyor; Analiz ekranındaki kartla aynı). Toplam ciro ekleme.
 - Prim önerisi istenirse bu sistemi tekrar önerme; onu tamamlayan, veriden gerekçeli öneriler ver.${ekler}`
 }
 

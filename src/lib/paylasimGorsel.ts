@@ -278,6 +278,71 @@ export function odullerGorseli(oduller: Odul[], period: string) {
   }, 'Bu hafta için satış yok.')
 }
 
+/* ------------------------------------------------ Başlıklı liste (gün sonu, prim defteri) */
+
+export type ListeSatir = { sol: string; alt?: string; sag?: string; sira?: number; vurgu?: boolean; altVurgu?: boolean }
+export type ListeBolum = { baslik: string; satirlar: ListeSatir[]; bos?: string }
+
+/** Bölüm başına bir kart; her satırda solda ad (+ alt satır), sağda değer */
+export function listeGorseli(baslik: string, period: string, bolumler: ListeBolum[]) {
+  const X = PAD + 36
+  const IW = W - PAD * 2 - 72
+  const yuk = (r: ListeSatir) => (r.alt ? 92 : 66)
+  const kartYuk = bolumler.map((b) => 86 + (b.satirlar.length ? b.satirlar.reduce((t, r) => t + yuk(r), 0) : 56) + 18)
+  return cerceve(baslik, period, kartYuk, (ctx, i, y0) => {
+    const b = bolumler[i]
+    ctx.fillStyle = C.brand
+    font(ctx, 32, 800)
+    ctx.fillText(b.baslik, X, y0 + 60)
+    let y = y0 + 86
+    if (!b.satirlar.length) {
+      ctx.fillStyle = C.muted
+      font(ctx, 28, 500)
+      ctx.fillText(b.bos ?? 'Kayıt yok.', X, y + 36)
+      return
+    }
+    b.satirlar.forEach((r, j) => {
+      const h = yuk(r)
+      if (j > 0) {
+        ctx.fillStyle = C.track
+        ctx.fillRect(X, y, IW, 2)
+      }
+      let sx = X
+      if (r.sira) {
+        const cy = y + h / 2
+        ctx.beginPath()
+        ctx.arc(X + 22, cy, 22, 0, Math.PI * 2)
+        ctx.fillStyle = r.sira <= 3 ? C.gold : C.track
+        ctx.fill()
+        ctx.fillStyle = r.sira <= 3 ? '#ffffff' : C.muted
+        font(ctx, 24, 800)
+        ctx.textAlign = 'center'
+        ctx.fillText(String(r.sira), X + 22, cy + 8)
+        ctx.textAlign = 'left'
+        sx = X + 62
+      }
+      let sagW = 0
+      if (r.sag) {
+        ctx.fillStyle = r.vurgu ? C.green : C.text
+        font(ctx, 32, 800)
+        ctx.textAlign = 'right'
+        ctx.fillText(r.sag, X + IW, y + (r.alt ? 46 : 44))
+        ctx.textAlign = 'left'
+        sagW = ctx.measureText(r.sag).width + 24
+      }
+      ctx.fillStyle = C.text
+      font(ctx, 32, 700)
+      ctx.fillText(fit(ctx, r.sol, X + IW - sx - sagW), sx, y + (r.alt ? 44 : 44))
+      if (r.alt) {
+        ctx.fillStyle = r.altVurgu ? C.brand : C.muted
+        font(ctx, r.altVurgu ? 27 : 25, r.altVurgu ? 700 : 500)
+        ctx.fillText(fit(ctx, r.alt, X + IW - sx), sx, y + 78)
+      }
+      y += h
+    })
+  }, 'Kayıt yok.')
+}
+
 /** Telefonda paylaş menüsünü aç (WhatsApp seçilebilir); olmazsa dosyayı indir */
 export async function gorselPaylas(blob: Blob, dosyaAdi: string): Promise<'paylasildi' | 'indirildi' | 'iptal'> {
   const file = new File([blob], dosyaAdi, { type: 'image/png' })

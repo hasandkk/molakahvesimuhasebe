@@ -23,6 +23,7 @@ const SUGGESTIONS = [
   'Bu hafta kime ne ödeyeceğim?',
   'Bu ay hangi ödemeler gecikti?',
   'Geçen haftaya göre nasılız?',
+  'Haftanın yıldızları',
 ]
 
 /** Asistan başka bir ekrandaki düğmeyle açıldıysa o ekrana uygun sorular önce gelir */
@@ -32,7 +33,7 @@ const CONTEXT: [string, string[]][] = [
   ['/maas', ['Bu hafta kime ne ödeyeceğim?', 'Avansı olan var mı?', 'Bu hafta kim kaç prim aldı?']],
   ['/stok', ['Stokta azalan ürün var mı?', 'Bugün hangi üründen kaç tane satıldı?', 'Bu hafta 250g ve 1kg satışları']],
   ['/prim-defteri', ['Bu hafta prim defterinde kim ne kazandı?', 'Bu ay en çok prim kazanan kim?']],
-  ['/karsilastirma', ['Bana prim öner', 'Geçen haftaya göre hangi stand düştü?', 'Bu ay en iyi gün hangisiydi?']],
+  ['/karsilastirma', ['Haftanın yıldızları', 'Bana prim öner', 'Geçen haftaya göre hangi stand düştü?', 'Bu ay en iyi gün hangisiydi?']],
   ['/ekip', ['Bu hafta en çok satan 3 kişi', 'Bu hafta kim kaç vardiya yaptı?']],
   ['/harcama', ['Bu ay hangi ödemeler gecikti?', 'Bu hafta hangi ödemeler var?', 'Bu ay kira dahil ne ödedim?']],
 ]

@@ -8,6 +8,7 @@ import { deleteWithUndo } from '../lib/undo'
 import { useToast } from '../components/toast'
 import { Button, Card, DateNav, Empty, ErrorBox, Field, Input, Spinner, Tabs } from '../components/ui'
 import { PrintDoc, PrintEmpty, PrintSection } from '../components/print'
+import { gorselPaylas, listeGorseli, type ListeSatir } from '../lib/paylasimGorsel'
 
 /**
  * Prim defteri — günlük prim notları. Sahibi o gün koyduğu primleri yazar
@@ -27,6 +28,29 @@ type Kayit = {
 }
 
 /** Yazı uzadıkça kutu da uzasın (yana/aşağı kaydırma olmasın) */
+/** Görsel satırı: prim ve tutar, altında kazanan (ve not) */
+const gorselSatir = (k: Kayit): ListeSatir => ({
+  sol: k.prim,
+  alt: `${k.kazanan ? `Kazanan: ${k.kazanan}` : 'Kazanan yazılmadı'}${k.notlar ? ` · ${k.notlar}` : ''}`,
+  sag: k.tutar !== null ? money(Number(k.tutar)) : undefined,
+  vurgu: Boolean(k.kazanan),
+  altVurgu: Boolean(k.kazanan),
+})
+
+/** Prim defteri görseli: gün başına bir kart */
+async function primGorseli(period: string, gunler: [string, Kayit[]][], dosya: string, toast: ReturnType<typeof useToast>) {
+  try {
+    const blob = await listeGorseli(
+      'Prim defteri',
+      period,
+      gunler.map(([g, list]) => ({ baslik: formatLong(g), satirlar: list.map(gorselSatir) })),
+    )
+    if ((await gorselPaylas(blob, dosya)) === 'indirildi') toast('Görsel indirildi — WhatsApp’tan gönderebilirsin')
+  } catch {
+    toast('Görsel oluşturulamadı', 'info')
+  }
+}
+
 function uzat(el: HTMLTextAreaElement | null) {
   if (!el) return
   el.style.height = 'auto'
@@ -152,7 +176,16 @@ export default function PrimDefteri() {
       {loading && !data && <Spinner rows={3} />}
 
       {data && (
-        <Card title={`Primler (${data.length})`}>
+        <Card
+          title={`Primler (${data.length})`}
+          action={
+            data.length ? (
+              <Button size="sm" variant="secondary" onClick={() => void primGorseli(formatLong(tarih), [[tarih, data]], `prim-defteri-${tarih}.png`, toast)}>
+                Görsel
+              </Button>
+            ) : undefined
+          }
+        >
           {data.length === 0 ? (
             <Empty>Bu gün için yazılmış prim yok.</Empty>
           ) : (
@@ -371,6 +404,14 @@ function Cikti({ surum }: { surum: number }) {
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => void kopyala()} disabled={!data}>
               Metin olarak kopyala
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void primGorseli(`${formatDayMonth(r.from)}–${formatDayMonth(r.to)}`, gunler, `prim-defteri-${r.from}_${r.to}.png`, toast)}
+              disabled={!data?.length}
+            >
+              Görsel
             </Button>
             <Button size="sm" variant="secondary" onClick={csvIndir} disabled={!data?.length}>
               Excel (CSV) indir

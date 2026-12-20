@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { addDays, nowIstanbul, today } from '../lib/date'
 import { money } from '../lib/format'
 import { PosError } from '../lib/benimpos'
-import { gunSonuMetni, loadGunSonu, type GunSonu } from '../lib/gunSonu'
+import { gunSonuBolumleri, gunSonuMetni, loadGunSonu, type GunSonu } from '../lib/gunSonu'
+import { gorselPaylas, listeGorseli } from '../lib/paylasimGorsel'
 import { loadDonemPrimleri, primleriMaasaEkle } from '../lib/kademePrim'
 import { useToast } from './toast'
 import { useOnRefresh } from '../lib/refresh'
@@ -70,6 +71,20 @@ export function GunSonuCard() {
     }
   }
 
+  const [gorselHazir, setGorselHazir] = useState(false)
+  async function gorsel() {
+    if (!data) return
+    setGorselHazir(true)
+    try {
+      const blob = await listeGorseli('Gün sonu özeti', data.period, gunSonuBolumleri(data))
+      if ((await gorselPaylas(blob, `gun-sonu-${data.date}.png`)) === 'indirildi') toast('Görsel indirildi — WhatsApp’tan gönderebilirsin')
+    } catch {
+      toast('Görsel oluşturulamadı', 'info')
+    } finally {
+      setGorselHazir(false)
+    }
+  }
+
   const h = 'mb-1.5 text-xs font-semibold uppercase tracking-wide text-stone-500'
 
   return (
@@ -78,9 +93,14 @@ export function GunSonuCard() {
       collapseKey="ozet-gunsonu"
       action={
         data ? (
-          <Button size="sm" variant="secondary" onClick={() => void copy()}>
-            Kopyala
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" disabled={gorselHazir} onClick={() => void gorsel()}>
+              {gorselHazir ? 'Hazırlanıyor…' : 'Görsel'}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => void copy()}>
+              Kopyala
+            </Button>
+          </div>
         ) : undefined
       }
     >
