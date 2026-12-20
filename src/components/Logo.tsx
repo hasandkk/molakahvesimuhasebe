@@ -1,19 +1,25 @@
+import { LOGO_RENK, LOGO_VIEWBOX, LOGO_YOL } from '../lib/molaLogo'
+
 /**
- * Mola Kahvesi marka işareti: bordo zemin üzerinde kahvesini yudumlayan
- * kadın silueti (altın). Kaynak görsel design/logo-kaynak.jpg; simgeler ve
- * bu rozet ondan kırpılıp küçültüldü (public/*-v2-*).
+ * Mola Kahvesi logosu: kare çerçeve içinde "MOLA". Vektör (src/lib/molaLogo.ts),
+ * her boyutta net. Rozet beyaz zeminli, koyu temada da okunur.
  */
 
-/** Yuvarlak köşeli rozet — başlık, giriş ekranı. */
+/** Yalnız işaret (renk verilebilir: açılış ekranında beyaz vb.) */
+export function LogoMark({ className = 'h-8 w-8', color = LOGO_RENK }: { className?: string; color?: string }) {
+  return (
+    <svg viewBox={LOGO_VIEWBOX} className={className} aria-hidden="true">
+      <path fill={color} fillRule="evenodd" d={LOGO_YOL} />
+    </svg>
+  )
+}
+
+/** Yuvarlak köşeli beyaz rozet içinde logo — başlık, giriş ekranı, asistan. */
 export function LogoBadge({ className = 'h-8 w-8' }: { className?: string }) {
   return (
-    <img
-      src="/logo-v2-256.webp"
-      alt=""
-      width={256}
-      height={256}
-      className={`inline-block shrink-0 rounded-[26%] object-cover ${className}`}
-    />
+    <span className={`inline-grid shrink-0 place-items-center rounded-[22%] bg-[#ffffff] ring-1 ring-black/5 ${className}`}>
+      <LogoMark className="h-[70%] w-[70%]" />
+    </span>
   )
 }
 

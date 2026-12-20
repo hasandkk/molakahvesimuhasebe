@@ -1,5 +1,6 @@
 import type { EkipSatir } from './ciroEkip'
 import { primHesapla, tabloFor, type PrimTablosu } from './prim'
+import { LOGO_RENK, LOGO_YOL } from './molaLogo'
 
 /**
  * WhatsApp'a atılacak paylaşım görselleri (PNG), tarayıcıda canvas ile çizilir:
@@ -47,15 +48,15 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.fill()
 }
 
-let logo: Promise<HTMLImageElement | null> | null = null
-function loadLogo() {
-  logo ??= new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => resolve(null)
-    img.src = '/logo-v2-256.webp'
-  })
-  return logo
+/** Logoyu (720×720 birimlik çerçeve) verilen kareye çiz */
+function logoCiz(ctx: CanvasRenderingContext2D, x: number, y: number, boy: number) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(boy / 720, boy / 720)
+  ctx.translate(-240, -180)
+  ctx.fillStyle = LOGO_RENK
+  ctx.fill(new Path2D(LOGO_YOL), 'evenodd')
+  ctx.restore()
 }
 
 /** Ortak çerçeve: başlık bandı + kartlar + alt bilgi. Yükseklik içeriğe göre. */
@@ -79,19 +80,10 @@ async function cerceve(baslik: string, altBaslik: string, kartYuk: number[], ciz
   g.addColorStop(1, C.brandDark)
   ctx.fillStyle = g
   ctx.fillRect(0, 0, W, HEAD)
-  const img = await loadLogo()
-  let tx = PAD
-  if (img) {
-    ctx.save()
-    ctx.beginPath()
-    ctx.arc(PAD + 60, HEAD / 2, 60, 0, Math.PI * 2)
-    ctx.fillStyle = '#ffffff'
-    ctx.fill()
-    ctx.clip()
-    ctx.drawImage(img, PAD, HEAD / 2 - 60, 120, 120)
-    ctx.restore()
-    tx = PAD + 150
-  }
+  // Beyaz rozet içinde logo
+  roundRect(ctx, PAD, HEAD / 2 - 64, 128, 128, 26, '#ffffff')
+  logoCiz(ctx, PAD + 20, HEAD / 2 - 44, 88)
+  const tx = PAD + 158
   ctx.fillStyle = '#ffffff'
   font(ctx, 60, 800)
   ctx.fillText(fit(ctx, baslik, W - tx - PAD), tx, HEAD / 2 - 6)
@@ -119,7 +111,7 @@ async function cerceve(baslik: string, altBaslik: string, kartYuk: number[], ciz
   ctx.fillStyle = C.muted
   font(ctx, 28, 600)
   ctx.textAlign = 'center'
-  ctx.fillText('Mola Kahvesi', W / 2, H - FOOT / 2 + 10)
+  ctx.fillText('M O L A   K A H V E S İ', W / 2, H - FOOT / 2 + 10)
   ctx.textAlign = 'left'
 
   return new Promise<Blob>((resolve, reject) =>
