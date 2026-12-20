@@ -9,6 +9,7 @@ import { useToast } from '../components/toast'
 import { HedefBar, HedefCard } from '../components/HedefCard'
 import { yuzde } from '../lib/hedef'
 import { primHesapla, tabloFor } from '../lib/prim'
+import { gorselPaylas, kademeGorseli, siralamaGorseli } from '../lib/paylasimGorsel'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Card, DateNav, Empty, ErrorBox, Spinner, Stat, Tabs, TimeInput } from '../components/ui'
 
@@ -157,6 +158,22 @@ export default function Revenue() {
     }
   }
 
+  const [gorselHazirlaniyor, setGorselHazirlaniyor] = useState<'' | 'kademe' | 'sira'>('')
+  async function gorsel(tur: 'kademe' | 'sira') {
+    setGorselHazirlaniyor(tur)
+    try {
+      const simdi = isToday ? { date, time: `${nowHHMM()}:00` } : undefined
+      const period = donemEtiketi(pencere, simdi)
+      const blob = tur === 'kademe' ? await kademeGorseli(teams, period) : await siralamaGorseli(teams, period)
+      const sonuc = await gorselPaylas(blob, `${tur === 'kademe' ? 'kademe-durumu' : 'ciro-siralamasi'}-${date}.png`)
+      if (sonuc === 'indirildi') toast('Görsel indirildi — WhatsApp’tan gönderebilirsin')
+    } catch {
+      toast('Görsel oluşturulamadı', 'info')
+    } finally {
+      setGorselHazirlaniyor('')
+    }
+  }
+
   const updated = data ? new Date(data.fetchedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : null
 
   return (
@@ -247,9 +264,14 @@ export default function Revenue() {
               title="Ciro sıralaması"
               action={
                 teams.length > 0 ? (
-                  <Button size="sm" variant="secondary" onClick={() => void copyRanking()}>
-                    Kopyala
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" disabled={gorselHazirlaniyor !== ''} onClick={() => void gorsel('sira')}>
+                      {gorselHazirlaniyor === 'sira' ? 'Hazırlanıyor…' : 'Görsel'}
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => void copyRanking()}>
+                      Kopyala
+                    </Button>
+                  </div>
                 ) : undefined
               }
             >
@@ -295,9 +317,14 @@ export default function Revenue() {
               <Card
                 title="Prim basamağına kalan"
                 action={
-                  <Button size="sm" variant="secondary" onClick={() => void copyKademe()}>
-                    Kopyala
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" disabled={gorselHazirlaniyor !== ''} onClick={() => void gorsel('kademe')}>
+                      {gorselHazirlaniyor === 'kademe' ? 'Hazırlanıyor…' : 'Görsel'}
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => void copyKademe()}>
+                      Kopyala
+                    </Button>
+                  </div>
                 }
               >
                 <p className="mb-2 text-xs text-stone-500">Yalnız şu an vardiyada olanlar; vardiyası bitenler ve başlamayanlar yazılmaz.</p>
