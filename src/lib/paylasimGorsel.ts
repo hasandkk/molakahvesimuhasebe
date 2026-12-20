@@ -1,4 +1,5 @@
 import type { EkipSatir } from './ciroEkip'
+import { gramajAdi, type Yildiz, type Yildizlar } from './karsilastirma'
 import { primHesapla, tabloFor, type PrimTablosu } from './prim'
 import { LOGO_RENK, LOGO_YOL } from './molaLogo'
 
@@ -220,6 +221,57 @@ export function siralamaGorseli(rows: EkipSatir[], period: string) {
     roundRect(ctx, NX, y + 128, NW, 16, 8, C.track)
     if (r.revenue > 0) roundRect(ctx, NX, y + 128, Math.max(16, (NW * r.revenue) / top), 16, 8, ilk3 ? C.gold : C.brand)
   }, 'Bu aralıkta satış ve vardiya yok.')
+}
+
+const MADALYA = ['#c9a259', '#a8a29e', '#b07a4f'] // altın, gümüş, bronz
+
+export function yildizlarGorseli(y: Yildizlar, period: string) {
+  const bolumler: { baslik: string; liste: Yildiz[]; deger: (x: Yildiz) => string; ek?: (x: Yildiz) => string }[] = []
+  if (y.ciro.length) bolumler.push({ baslik: 'En yüksek ciro', liste: y.ciro, deger: (x) => tl(Math.round(x.deger)), ek: (x) => x.ek ?? '' })
+  if (y.kademe.length) bolumler.push({ baslik: 'En çok kademe primi', liste: y.kademe, deger: (x) => tl(x.deger), ek: (x) => x.ek ?? '' })
+  for (const g of y.gramaj) bolumler.push({ baslik: `En çok ${gramajAdi(g.etiket)} satan`, liste: g.liste, deger: (x) => `${x.deger} adet` })
+
+  const X = PAD + 36
+  const IW = W - PAD * 2 - 72
+  const SATIR = 84
+  return cerceve('Haftanın yıldızları', period, bolumler.map((b) => 96 + b.liste.length * SATIR + 16), (ctx, i, y0) => {
+    const b = bolumler[i]
+    ctx.fillStyle = C.brand
+    font(ctx, 34, 800)
+    ctx.fillText(b.baslik, X, y0 + 64)
+    b.liste.forEach((x, j) => {
+      const y = y0 + 96 + j * SATIR
+      if (j > 0) {
+        ctx.fillStyle = C.track
+        ctx.fillRect(X, y, IW, 2)
+      }
+      const cy = y + SATIR / 2
+      ctx.beginPath()
+      ctx.arc(X + 26, cy, 26, 0, Math.PI * 2)
+      ctx.fillStyle = MADALYA[j] ?? C.track
+      ctx.fill()
+      ctx.fillStyle = '#ffffff'
+      font(ctx, 28, 800)
+      ctx.textAlign = 'center'
+      ctx.fillText(String(j + 1), X + 26, cy + 10)
+
+      ctx.textAlign = 'right'
+      ctx.fillStyle = C.text
+      font(ctx, 36, 800)
+      const deger = b.deger(x)
+      ctx.fillText(deger, X + IW, cy + 13)
+      const dw = ctx.measureText(deger).width
+      ctx.textAlign = 'left'
+      const ek = b.ek?.(x)
+      font(ctx, 36, 700)
+      ctx.fillText(fit(ctx, x.name, IW - 72 - dw - 30), X + 72, ek ? cy + 2 : cy + 13)
+      if (ek) {
+        ctx.fillStyle = C.muted
+        font(ctx, 24, 500)
+        ctx.fillText(fit(ctx, ek, IW - 72 - dw - 30), X + 72, cy + 32)
+      }
+    })
+  }, 'Bu hafta için satış yok.')
 }
 
 /** Telefonda paylaş menüsünü aç (WhatsApp seçilebilir); olmazsa dosyayı indir */

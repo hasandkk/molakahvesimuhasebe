@@ -1,5 +1,5 @@
 import { addDays, addMonths, endOfMonth, startOfMonth, startOfWeek } from './date'
-import { ciroPuani, satisEkibi, titleCase, type EkipVardiya } from './ciroEkip'
+import { adetPuani, ciroPuani, satisEkibi, titleCase, type EkipVardiya } from './ciroEkip'
 import { primHesapla, tabloFor } from './prim'
 import type { PosSale } from './benimpos'
 
@@ -284,4 +284,130 @@ export function primOnerileri(all: Kayit[], today: string): Oneri[] {
   }
 
   return out
+}
+
+/* ------------------------------------------------ Haftanın yıldızları */
+
+export type Yildiz = { name: string; deger: number; ek?: string; puan: number }
+export type Yildizlar = {
+  ciro: Yildiz[]
+  kademe: Yildiz[]
+  /** gramaj etiketi ("250g", "1kg") -> ilk 3 */
+  gramaj: { etiket: string; liste: Yildiz[] }[]
+}
+
+const gramEtiket = (g: number) => (g >= 1000 && g % 1000 === 0 ? `${g / 1000}kg` : `${g}g`)
+
+/**
+ * Haftanın öne çıkanları (ilk 3'ler):
+ *  - ciro: kişinin payı; sıra ekip cirosuna göre, tek kişilik vardiya ×1,5
+ *  - kademe: kişinin hafta boyunca hak ettiği kademe primi toplamı
+ *  - gramaj: kişinin vardiya ekibiyle sattığı adet; sıra tek kişilikte ×1,4
+ * Gösterilen rakamlar gerçek; katsayılar yalnız sırayı belirler.
+ */
+/** Aynı sonucu alanları (çoğunlukla aynı ekip) tek satırda birleştirip ilk 3 */
+function ilkUc(liste: Yildiz[], herBiri: boolean): Yildiz[] {
+  const out: Yildiz[] = []
+  for (const x of liste) {
+    const son = out[out.length - 1]
+    if (son && son.deger === x.deger && son.puan === x.puan) {
+      son.name = `${son.name} + ${x.name}`
+      if (herBiri && !son.ek?.startsWith('her biri')) son.ek = `her biri${son.ek ? ` · ${son.ek}` : ''}`
+      continue
+    }
+    if (out.length === 3) break
+    out.push({ ...x })
+  }
+  return out
+}
+
+export function haftaninYildizlari(rows: Kayit[], shifts: EkipVardiya[], d: Dilim): Yildizlar {
+  const ciro = ilkUc(
+    kisiPerformansi(rows, shifts, d)
+      .filter((p) => p.ciro > 0)
+      .map((p) => ({ name: p.name, deger: Math.round(p.ciro), ek: `${p.vardiya} vardiya`, puan: Math.round(p.puan) })),
+    true,
+  )
+
+  const icinde = (r: Kayit) => r.date >= d.from && r.date <= d.to && !(d.untilTime && r.date === d.to && r.time > d.untilTime)
+
+  // Kademe: gün + stand + ekip başına ciro -> kişi başı prim
+  const ekipGun = new Map<string, { names: string[]; ciro: number }>()
+  for (const r of rows) {
+    if (!icinde(r)) continue
+    const k = `${r.date}|${r.stand}|${r.names.join('+')}`
+    const e = ekipGun.get(k) ?? { names: r.names, ciro: 0 }
+    e.ciro += r.amount
+    ekipGun.set(k, e)
+  }
+  const prim = new Map<string, { name: string; tutar: number; gun: number }>()
+  for (const e of ekipGun.values()) {
+    const t = tabloFor(e.names.length)
+    const p = t ? primHesapla(e.ciro, t).primKisi : 0
+    if (!p) continue
+    for (const n of e.names) {
+      const k = n.toLocaleLowerCase('tr')
+      const x = prim.get(k) ?? { name: n, tutar: 0, gun: 0 }
+      x.tutar += p
+      x.gun += 1
+      prim.set(k, x)
+    }
+  }
+  const kademe = ilkUc(
+    [...prim.values()]
+      .sort((a, b) => b.tutar - a.tutar || b.gun - a.gun)
+      .map((x) => ({ name: x.name, deger: x.tutar, ek: `${x.gun} gün kademe`, puan: x.tutar * 100 + x.gun })),
+    true,
+  )
+
+  // Gramaj adetleri: kişi -> etiket -> { adet, puan }
+  const adet = new Map<string, Map<string, { name: string; adet: number; puan: number }>>()
+  for (const r of rows) {
+    if (!icinde(r)) continue
+    for (const l of r.lines) {
+      for (const g of gramsInName(l.name)) {
+        const et = gramEtiket(g)
+        const m = adet.get(et) ?? new Map()
+        for (const n of r.names) {
+          const k = n.toLocaleLowerCase('tr')
+          const x = m.get(k) ?? { name: n, adet: 0, puan: 0 }
+          x.adet += l.quantity
+          x.puan += adetPuani(l.quantity, r.names.length)
+          m.set(k, x)
+        }
+        adet.set(et, m)
+      }
+    }
+  }
+  const sira = ['250g', '500g', '1kg']
+  const gramaj = [...adet.entries()]
+    .filter(([et]) => sira.includes(et))
+    .sort((a, b) => sira.indexOf(a[0]) - sira.indexOf(b[0]))
+    .map(([etiket, m]) => ({
+      etiket,
+      liste: ilkUc(
+        [...m.values()].sort((a, b) => b.puan - a.puan).map((x) => ({ name: x.name, deger: x.adet, puan: Math.round(x.puan * 10) })),
+        false,
+      ),
+    }))
+    .filter((g) => g.liste.length)
+
+  return { ciro, kademe, gramaj }
+}
+
+export const gramajAdi = (et: string) => et.replace('kg', ' kg').replace(/(\d)g$/, '$1 gr')
+
+export function yildizlarMetni(y: Yildizlar, donem: string) {
+  const tlx = (n: number) => `${TL.format(Math.round(n))} ₺`
+  const lines = [`Haftanın yıldızları — ${donem}`]
+  const blok = (baslik: string, liste: Yildiz[], fmt: (x: Yildiz) => string) => {
+    if (!liste.length) return
+    lines.push('', baslik)
+    liste.forEach((x, i) => lines.push(`${i + 1}. ${x.name} — ${fmt(x)}`))
+  }
+  blok('En yüksek ciro', y.ciro, (x) => `${tlx(x.deger)}${x.ek?.startsWith('her biri') ? ' (her biri)' : ''}`)
+  blok('En çok kademe primi', y.kademe, (x) => `${tlx(x.deger)} (${x.ek})`)
+  for (const g of y.gramaj) blok(`En çok ${gramajAdi(g.etiket)} satan`, g.liste, (x) => `${x.deger} adet`)
+  if (lines.length === 1) lines.push('', 'Bu hafta için satış yok.')
+  return lines.join('\n')
 }
