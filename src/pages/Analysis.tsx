@@ -13,9 +13,8 @@ import {
   gunStandCiro,
   haftaDilimleri,
   kisiPerformansi,
-  haftaninYildizlari,
-  yildizlarMetni,
-  gramajAdi,
+  haftaninOdulleri,
+  odullerMetni,
   primOnerileri,
   toplam,
   yuklemeAraligi,
@@ -23,7 +22,7 @@ import {
   type Kayit,
 } from '../lib/karsilastirma'
 import { useToast } from '../components/toast'
-import { gorselPaylas, yildizlarGorseli } from '../lib/paylasimGorsel'
+import { gorselPaylas, odullerGorseli } from '../lib/paylasimGorsel'
 import { fetchKayitli, kuralKey, setDurum, yeniOneriIste, type KayitliOneri } from '../lib/oneriler'
 import { Avatar, Button, Card, Empty, ErrorBox, Spinner, StandName, Tabs } from '../components/ui'
 
@@ -298,13 +297,13 @@ function Calisanlar({ data }: { data: Data }) {
   const maxHafta = 7 // ~2 ay veri
   const label = hafta === 0 ? 'Bu hafta' : hafta === 1 ? 'Geçen hafta' : `${hafta} hafta önce`
 
-  const yildizlar = useMemo(() => haftaninYildizlari(data.rows, data.shifts, sec), [data, sec.from, sec.to])
+  const oduller = useMemo(() => haftaninOdulleri(data.rows, data.shifts, sec, onceki, data.day), [data, sec.from, sec.to, onceki.from, onceki.to])
   const donemEt = `${formatDayMonth(sec.from)}–${formatDayMonth(sec.to)}${hafta === 0 ? `, ${data.nowTime.slice(0, 5)} itibarıyla` : ''}`
   const [hazirlaniyor, setHazirlaniyor] = useState(false)
   async function yildizGorsel() {
     setHazirlaniyor(true)
     try {
-      const blob = await yildizlarGorseli(yildizlar, donemEt)
+      const blob = await odullerGorseli(oduller, donemEt)
       if ((await gorselPaylas(blob, `haftanin-yildizlari-${sec.from}.png`)) === 'indirildi') toast('Görsel indirildi — WhatsApp’tan gönderebilirsin')
     } catch {
       toast('Görsel oluşturulamadı', 'info')
@@ -314,18 +313,12 @@ function Calisanlar({ data }: { data: Data }) {
   }
   async function yildizKopyala() {
     try {
-      await navigator.clipboard.writeText(yildizlarMetni(yildizlar, donemEt))
+      await navigator.clipboard.writeText(odullerMetni(oduller, donemEt))
       toast('Kopyalandı — gruba yapıştırabilirsin')
     } catch {
       toast('Kopyalanamadı', 'info')
     }
   }
-  const bolumler = [
-    { baslik: 'En yüksek ciro', liste: yildizlar.ciro, fmt: (n: number) => tl0(n) },
-    { baslik: 'En çok kademe primi', liste: yildizlar.kademe, fmt: (n: number) => tl0(n) },
-    ...yildizlar.gramaj.map((g) => ({ baslik: `En çok ${gramajAdi(g.etiket)} satan`, liste: g.liste, fmt: (n: number) => `${n} adet` })),
-  ].filter((b) => b.liste.length)
-
   async function copy() {
     const lines = [`Haftalık performans — ${formatDayMonth(sec.from)}–${formatDayMonth(sec.to)}`, '']
     list.forEach((p, i) =>
@@ -361,7 +354,7 @@ function Calisanlar({ data }: { data: Data }) {
       <Card
         title="Haftanın yıldızları"
         action={
-          bolumler.length ? (
+          oduller.length ? (
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" disabled={hazirlaniyor} onClick={() => void yildizGorsel()}>
                 {hazirlaniyor ? 'Hazırlanıyor…' : 'Görsel'}
@@ -373,28 +366,18 @@ function Calisanlar({ data }: { data: Data }) {
           ) : undefined
         }
       >
-        <p className="mb-2 text-xs text-stone-500">
-          Her başlıkta ilk 3. Sırada tek kişilik vardiya cirosu ×1,5, adedi ×1,4 sayılır; yazan rakamlar gerçek.
+        <p className="mb-3 text-xs text-stone-500">
+          Haftanın öne çıkanları ve nedenleri; gruba paylaşmak için. Sırada tek kişilik vardiya cirosu ×1,5, adedi ×1,4 sayılır; yazan rakamlar gerçek.
         </p>
-        {bolumler.length === 0 ? (
+        {oduller.length === 0 ? (
           <Empty>Bu hafta için satış yok.</Empty>
         ) : (
           <div className="space-y-3">
-            {bolumler.map((b) => (
-              <div key={b.baslik}>
-                <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">{b.baslik}</p>
-                <ol className="mt-1 space-y-0.5">
-                  {b.liste.map((x, i) => (
-                    <li key={x.name} className="flex items-baseline gap-2 text-sm">
-                      <span className={`w-4 shrink-0 text-center font-semibold ${i === 0 ? 'text-gold-600' : 'text-stone-400'}`}>{i + 1}</span>
-                      <span className="min-w-0 flex-1 truncate font-medium text-stone-900">
-                        {x.name}
-                        {x.ek && <span className="font-normal text-stone-500"> · {x.ek}</span>}
-                      </span>
-                      <span className="shrink-0 font-semibold tabular-nums text-stone-900">{b.fmt(x.deger)}</span>
-                    </li>
-                  ))}
-                </ol>
+            {oduller.map((o, i) => (
+              <div key={i} className="border-l-4 border-gold-400 pl-3">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-gold-700">{o.baslik}</p>
+                <p className="text-base font-bold text-brand-700">{o.kim}</p>
+                <p className="text-sm leading-relaxed text-stone-700">{o.metin}</p>
               </div>
             ))}
           </div>

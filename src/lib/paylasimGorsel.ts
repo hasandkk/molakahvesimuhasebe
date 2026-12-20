@@ -1,5 +1,5 @@
 import type { EkipSatir } from './ciroEkip'
-import { gramajAdi, type Yildiz, type Yildizlar } from './karsilastirma'
+import type { Odul } from './karsilastirma'
 import { primHesapla, tabloFor, type PrimTablosu } from './prim'
 import { LOGO_RENK, LOGO_YOL } from './molaLogo'
 
@@ -223,54 +223,58 @@ export function siralamaGorseli(rows: EkipSatir[], period: string) {
   }, 'Bu aralıkta satış ve vardiya yok.')
 }
 
-const MADALYA = ['#c9a259', '#a8a29e', '#b07a4f'] // altın, gümüş, bronz
+/** Metni verilen genişlikte satırlara böl */
+function satirla(ctx: CanvasRenderingContext2D, text: string, max: number) {
+  const out: string[] = []
+  let line = ''
+  for (const w of text.split(' ')) {
+    const t = line ? `${line} ${w}` : w
+    if (ctx.measureText(t).width > max && line) {
+      out.push(line)
+      line = w
+    } else line = t
+  }
+  if (line) out.push(line)
+  return out
+}
 
-export function yildizlarGorseli(y: Yildizlar, period: string) {
-  const bolumler: { baslik: string; liste: Yildiz[]; deger: (x: Yildiz) => string; ek?: (x: Yildiz) => string }[] = []
-  if (y.ciro.length) bolumler.push({ baslik: 'En yüksek ciro', liste: y.ciro, deger: (x) => tl(Math.round(x.deger)), ek: (x) => x.ek ?? '' })
-  if (y.kademe.length) bolumler.push({ baslik: 'En çok kademe primi', liste: y.kademe, deger: (x) => tl(x.deger), ek: (x) => x.ek ?? '' })
-  for (const g of y.gramaj) bolumler.push({ baslik: `En çok ${gramajAdi(g.etiket)} satan`, liste: g.liste, deger: (x) => `${x.deger} adet` })
-
+export function odullerGorseli(oduller: Odul[], period: string) {
   const X = PAD + 36
   const IW = W - PAD * 2 - 72
-  const SATIR = 84
-  return cerceve('Haftanın yıldızları', period, bolumler.map((b) => 96 + b.liste.length * SATIR + 16), (ctx, i, y0) => {
-    const b = bolumler[i]
+  const SATIR = 44
+  // Yükseklikler için önce ölç
+  const olcu = document.createElement('canvas').getContext('2d')!
+  // "Melek + Şevval", "3 adet", "800 ₺" satır sonunda bölünmesin
+  const bolme = (t: string) => t.replace(/ \+ /g, '\u00a0+\u00a0').replace(/(\d) (₺|adet|gr|kg|vardiya)/g, '$1\u00a0$2')
+  const bloklar = oduller.map((o) => {
+    font(olcu, 32, 400)
+    const metin = satirla(olcu, bolme(o.metin), IW)
+    font(olcu, 44, 800)
+    const kim = satirla(olcu, o.kim, IW)
+    return { o, metin, kim, h: 36 + 30 + 24 + kim.length * 54 + 14 + metin.length * SATIR + 30 }
+  })
+  return cerceve('Haftanın yıldızları', period, bloklar.map((b) => b.h), (ctx, i, y0) => {
+    const { o, metin, kim } = bloklar[i]
+    // Sol kenarda altın şerit
+    roundRect(ctx, PAD, y0, 10, bloklar[i].h, 5, C.gold)
+    let y = y0 + 36 + 24
+    ctx.fillStyle = '#866730'
+    font(ctx, 26, 800)
+    ctx.fillText(o.baslik.toLocaleUpperCase('tr'), X, y)
+    y += 14
     ctx.fillStyle = C.brand
-    font(ctx, 34, 800)
-    ctx.fillText(b.baslik, X, y0 + 64)
-    b.liste.forEach((x, j) => {
-      const y = y0 + 96 + j * SATIR
-      if (j > 0) {
-        ctx.fillStyle = C.track
-        ctx.fillRect(X, y, IW, 2)
-      }
-      const cy = y + SATIR / 2
-      ctx.beginPath()
-      ctx.arc(X + 26, cy, 26, 0, Math.PI * 2)
-      ctx.fillStyle = MADALYA[j] ?? C.track
-      ctx.fill()
-      ctx.fillStyle = '#ffffff'
-      font(ctx, 28, 800)
-      ctx.textAlign = 'center'
-      ctx.fillText(String(j + 1), X + 26, cy + 10)
-
-      ctx.textAlign = 'right'
-      ctx.fillStyle = C.text
-      font(ctx, 36, 800)
-      const deger = b.deger(x)
-      ctx.fillText(deger, X + IW, cy + 13)
-      const dw = ctx.measureText(deger).width
-      ctx.textAlign = 'left'
-      const ek = b.ek?.(x)
-      font(ctx, 36, 700)
-      ctx.fillText(fit(ctx, x.name, IW - 72 - dw - 30), X + 72, ek ? cy + 2 : cy + 13)
-      if (ek) {
-        ctx.fillStyle = C.muted
-        font(ctx, 24, 500)
-        ctx.fillText(fit(ctx, ek, IW - 72 - dw - 30), X + 72, cy + 32)
-      }
-    })
+    font(ctx, 44, 800)
+    for (const l of kim) {
+      y += 54
+      ctx.fillText(l, X, y - 8)
+    }
+    y += 14
+    ctx.fillStyle = C.text
+    font(ctx, 32, 400)
+    for (const l of metin) {
+      y += SATIR
+      ctx.fillText(l, X, y - 10)
+    }
   }, 'Bu hafta için satış yok.')
 }
 

@@ -288,79 +288,120 @@ export function primOnerileri(all: Kayit[], today: string): Oneri[] {
 
 /* ------------------------------------------------ Haftanın yıldızları */
 
-export type Yildiz = { name: string; deger: number; ek?: string; puan: number }
-export type Yildizlar = {
-  ciro: Yildiz[]
-  kademe: Yildiz[]
-  /** gramaj etiketi ("250g", "1kg") -> ilk 3 */
-  gramaj: { etiket: string; liste: Yildiz[] }[]
-}
+/** Bir ödül: başlık, kazanan(lar) ve nedenini anlatan cümle */
+export type Odul = { baslik: string; kim: string; metin: string }
 
+const GUN_ADI = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi']
+const AY_ADI = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
+function gunMetni(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${d} ${AY_ADI[m - 1]} ${GUN_ADI[new Date(y, m - 1, d).getDay()]}`
+}
 const gramEtiket = (g: number) => (g >= 1000 && g % 1000 === 0 ? `${g / 1000}kg` : `${g}g`)
+export const gramajAdi = (et: string) => et.replace('kg', ' kg').replace(/(\d)g$/, '$1 gr')
+const kademeAdi = (k: number) => (k > 5 ? `hedef üstü ${k - 5}. adım` : `${k}. kademe`)
+const kisiler = (names: string[]) => names.join(' + ')
 
 /**
- * Haftanın öne çıkanları (ilk 3'ler):
- *  - ciro: kişinin payı; sıra ekip cirosuna göre, tek kişilik vardiya ×1,5
- *  - kademe: kişinin hafta boyunca hak ettiği kademe primi toplamı
- *  - gramaj: kişinin vardiya ekibiyle sattığı adet; sıra tek kişilikte ×1,4
- * Gösterilen rakamlar gerçek; katsayılar yalnız sırayı belirler.
+ * Haftanın öne çıkanları, her biri gerekçesiyle (WhatsApp grubuna gidecek
+ * yorumlu özet). Toplam ciro bilerek yazılmaz. Sıralarda tek kişilik vardiya
+ * cirosu ×1,5, adedi ×1,4 sayılır; cümlelerdeki rakamlar gerçek.
+ * Bugün bitmediği için "kıl payı" bugünü saymaz.
  */
-/** Aynı sonucu alanları (çoğunlukla aynı ekip) tek satırda birleştirip ilk 3 */
-function ilkUc(liste: Yildiz[], herBiri: boolean): Yildiz[] {
-  const out: Yildiz[] = []
-  for (const x of liste) {
-    const son = out[out.length - 1]
-    if (son && son.deger === x.deger && son.puan === x.puan) {
-      son.name = `${son.name} + ${x.name}`
-      if (herBiri && !son.ek?.startsWith('her biri')) son.ek = `her biri${son.ek ? ` · ${son.ek}` : ''}`
-      continue
-    }
-    if (out.length === 3) break
-    out.push({ ...x })
-  }
-  return out
-}
-
-export function haftaninYildizlari(rows: Kayit[], shifts: EkipVardiya[], d: Dilim): Yildizlar {
-  const ciro = ilkUc(
-    kisiPerformansi(rows, shifts, d)
-      .filter((p) => p.ciro > 0)
-      .map((p) => ({ name: p.name, deger: Math.round(p.ciro), ek: `${p.vardiya} vardiya`, puan: Math.round(p.puan) })),
-    true,
-  )
-
+export function haftaninOdulleri(rows: Kayit[], shifts: EkipVardiya[], d: Dilim, onceki: Dilim, bugun: string): Odul[] {
+  const out: Odul[] = []
   const icinde = (r: Kayit) => r.date >= d.from && r.date <= d.to && !(d.untilTime && r.date === d.to && r.time > d.untilTime)
 
-  // Kademe: gün + stand + ekip başına ciro -> kişi başı prim
-  const ekipGun = new Map<string, { names: string[]; ciro: number }>()
+  // Vardiya (gün + stand + ekip) bazında ciro ve kademe
+  const vardiyalar = new Map<string, { date: string; stand: string; names: string[]; ciro: number }>()
   for (const r of rows) {
     if (!icinde(r)) continue
     const k = `${r.date}|${r.stand}|${r.names.join('+')}`
-    const e = ekipGun.get(k) ?? { names: r.names, ciro: 0 }
-    e.ciro += r.amount
-    ekipGun.set(k, e)
+    const v = vardiyalar.get(k) ?? { date: r.date, stand: r.stand, names: r.names, ciro: 0 }
+    v.ciro += r.amount
+    vardiyalar.set(k, v)
   }
-  const prim = new Map<string, { name: string; tutar: number; gun: number }>()
-  for (const e of ekipGun.values()) {
-    const t = tabloFor(e.names.length)
-    const p = t ? primHesapla(e.ciro, t).primKisi : 0
-    if (!p) continue
-    for (const n of e.names) {
+  const vList = [...vardiyalar.values()].map((v) => {
+    const t = tabloFor(v.names.length)
+    return { ...v, p: t ? primHesapla(v.ciro, t) : null }
+  })
+  // Kişi başı kademe günü ve prim toplamı
+  const kademe = new Map<string, { name: string; gun: number; prim: number; vardiya: number }>()
+  for (const v of vList) {
+    for (const n of v.names) {
       const k = n.toLocaleLowerCase('tr')
-      const x = prim.get(k) ?? { name: n, tutar: 0, gun: 0 }
-      x.tutar += p
-      x.gun += 1
-      prim.set(k, x)
+      const x = kademe.get(k) ?? { name: n, gun: 0, prim: 0, vardiya: 0 }
+      x.vardiya += 1
+      if (v.p && v.p.primKisi > 0) {
+        x.gun += 1
+        x.prim += v.p.primKisi
+      }
+      kademe.set(k, x)
     }
   }
-  const kademe = ilkUc(
-    [...prim.values()]
-      .sort((a, b) => b.tutar - a.tutar || b.gun - a.gun)
-      .map((x) => ({ name: x.name, deger: x.tutar, ek: `${x.gun} gün kademe`, puan: x.tutar * 100 + x.gun })),
-    true,
-  )
 
-  // Gramaj adetleri: kişi -> etiket -> { adet, puan }
+  // Aynı kişi her başlığı almasın: ana ödülleri alan, sonraki başlıklarda atlanır
+  const secilen = new Set<string>()
+  const sec = (names: string[]) => names.forEach((n) => secilen.add(n.toLocaleLowerCase('tr')))
+  const yeni = (names: string[]) => names.every((n) => !secilen.has(n.toLocaleLowerCase('tr')))
+
+  // 1) Haftanın yıldızı: sıralamada birinci (aynı sonuçlu ekip arkadaşları birlikte)
+  const perf = kisiPerformansi(rows, shifts, d).filter((p) => p.ciro > 0)
+  if (perf.length) {
+    const ilk = perf.filter((p) => Math.round(p.puan) === Math.round(perf[0].puan) && Math.round(p.ciro) === Math.round(perf[0].ciro))
+    const p = ilk[0]
+    const kd = kademe.get(p.name.toLocaleLowerCase('tr'))
+    const birlikte = ilk.length > 1
+    let metin = `${p.vardiya} vardiyada ${birlikte ? 'her biri ' : ''}${tl0(p.ciro)} ciro${p.ortVardiya ? `, vardiya başına ${tl0(p.ortVardiya)}` : ''}.`
+    if (kd?.gun) metin += ` ${kd.gun} gün kademeye ulaşıp ${birlikte ? 'kişi başı ' : ''}${tl0(kd.prim)} prim kazandı${birlikte ? 'lar' : ''}.`
+    out.push({ baslik: 'Haftanın yıldızı', kim: kisiler(ilk.map((x) => x.name)), metin })
+    sec(ilk.map((x) => x.name))
+  }
+
+  // 2) Haftanın vardiyası: tek vardiyada en yüksek ciro (tek kişilik ×1,5 ile kıyas)
+  const enIyi = [...vList].sort((a, b) => ciroPuani(b.ciro, b.names.length) - ciroPuani(a.ciro, a.names.length)).find((v) => yeni(v.names))
+  if (enIyi) {
+    sec(enIyi.names)
+    const pr = enIyi.p && enIyi.p.primKisi > 0 ? ` ${kademeAdi(enIyi.p.kademe)}, ${enIyi.names.length > 1 ? 'kişi başı ' : ''}${tl0(enIyi.p.primKisi)} prim.` : ''
+    out.push({
+      baslik: 'Haftanın vardiyası',
+      kim: kisiler(enIyi.names),
+      metin: `${gunMetni(enIyi.date)}, ${enIyi.stand}: ${tl0(enIyi.ciro)} ile haftanın en güçlü vardiyası${enIyi.names.length === 1 ? ' (tek başına)' : ''}.${pr}`,
+    })
+  }
+
+  // 3) En çok yükselen: vardiya başı ortalaması geçen haftaya göre en çok artan (iki haftada da en az 2 vardiya)
+  const prev = new Map(kisiPerformansi(rows, shifts, onceki).map((p) => [p.name.toLocaleLowerCase('tr'), p]))
+  const yukselen = perf
+    .map((p) => {
+      const o = prev.get(p.name.toLocaleLowerCase('tr'))
+      if (!o || !o.ortVardiya || !p.ortVardiya || o.vardiya < 2 || p.vardiya < 2) return null
+      return { p, o, artis: (p.ortVardiya - o.ortVardiya) / o.ortVardiya }
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x && x.artis >= 0.1 && yeni([x.p.name]))
+    .sort((a, b) => b.artis - a.artis)[0]
+  if (yukselen) {
+    sec([yukselen.p.name])
+    out.push({
+      baslik: 'En çok yükselen',
+      kim: yukselen.p.name,
+      metin: `Vardiya başı cirosu geçen haftaki ${tl0(yukselen.o.ortVardiya!)} seviyesinden ${tl0(yukselen.p.ortVardiya!)} seviyesine çıktı (%${Math.round(yukselen.artis * 100)} artış).`,
+    })
+  }
+
+  // 4) Kademe ustası: en çok gün kademeye ulaşan (en az 2 gün)
+  const usta = [...kademe.values()].filter((x) => x.gun >= 2 && yeni([x.name])).sort((a, b) => b.gun - a.gun || b.gun / b.vardiya - a.gun / a.vardiya || b.prim - a.prim)
+  if (usta.length) {
+    const ilk = usta.filter((x) => x.gun === usta[0].gun && x.vardiya === usta[0].vardiya && x.prim === usta[0].prim)
+    const x = ilk[0]
+    out.push({
+      baslik: 'Kademe ustası',
+      kim: kisiler(ilk.map((y) => y.name)),
+      metin: `${x.gun === x.vardiya ? `${x.vardiya} vardiyanın hepsinde` : `${x.vardiya} vardiyanın ${x.gun} tanesinde`} kademeye ulaştı${ilk.length > 1 ? 'lar' : ''}; toplam ${ilk.length > 1 ? 'kişi başı ' : ''}${tl0(x.prim)} prim.`,
+    })
+  }
+
+  // 5) Gramaj şampiyonları: kişinin vardiya ekibiyle sattığı adet (tek kişilikte ×1,4 ile kıyas)
   const adet = new Map<string, Map<string, { name: string; adet: number; puan: number }>>()
   for (const r of rows) {
     if (!icinde(r)) continue
@@ -379,35 +420,40 @@ export function haftaninYildizlari(rows: Kayit[], shifts: EkipVardiya[], d: Dili
       }
     }
   }
-  const sira = ['250g', '500g', '1kg']
-  const gramaj = [...adet.entries()]
-    .filter(([et]) => sira.includes(et))
-    .sort((a, b) => sira.indexOf(a[0]) - sira.indexOf(b[0]))
-    .map(([etiket, m]) => ({
-      etiket,
-      liste: ilkUc(
-        [...m.values()].sort((a, b) => b.puan - a.puan).map((x) => ({ name: x.name, deger: x.adet, puan: Math.round(x.puan * 10) })),
-        false,
-      ),
-    }))
-    .filter((g) => g.liste.length)
+  for (const et of ['250g', '500g', '1kg']) {
+    const m = adet.get(et)
+    if (!m) continue
+    const list = [...m.values()].sort((a, b) => b.puan - a.puan)
+    const ilk = list.filter((x) => Math.round(x.puan * 10) === Math.round(list[0].puan * 10) && x.adet === list[0].adet)
+    const kalan = list.filter((x) => !ilk.includes(x))
+    const ikinci = kalan.filter((x) => kalan.length && Math.round(x.puan * 10) === Math.round(kalan[0].puan * 10) && x.adet === kalan[0].adet)
+    const fark = ikinci.length ? ` En yakın takipçi ${kisiler(ikinci.map((x) => x.name))} (${ikinci[0].adet} adet).` : ''
+    out.push({
+      baslik: `${gramajAdi(et)} şampiyonu`,
+      kim: kisiler(ilk.map((x) => x.name)),
+      metin: `Hafta boyunca ${ilk.length > 1 ? 'birlikte ' : ''}${ilk[0].adet} adet ${gramajAdi(et)} sattı${ilk.length > 1 ? 'lar' : ''}.${fark}`,
+    })
+  }
 
-  return { ciro, kademe, gramaj }
+  // 6) Kıl payı: bir sonraki kademeye en az farkla ulaşamayanlar (biten günler, en fazla 2)
+  const kil = vList
+    .filter((v) => v.p && v.date < bugun && v.p.sonraki.kalan <= Math.max(500, v.p.sonraki.esik * 0.05))
+    .sort((a, b) => a.p!.sonraki.kalan - b.p!.sonraki.kalan)
+    .slice(0, 2)
+  for (const v of kil) {
+    out.push({
+      baslik: 'Kıl payı',
+      kim: kisiler(v.names),
+      metin: `${gunMetni(v.date)}, ${v.stand}: ${kademeAdi(v.p!.kademe + 1)} için yalnızca ${tl0(v.p!.sonraki.kalan)} eksik kaldı. Çok az kalmıştı!`,
+    })
+  }
+
+  return out
 }
 
-export const gramajAdi = (et: string) => et.replace('kg', ' kg').replace(/(\d)g$/, '$1 gr')
-
-export function yildizlarMetni(y: Yildizlar, donem: string) {
-  const tlx = (n: number) => `${TL.format(Math.round(n))} ₺`
+export function odullerMetni(oduller: Odul[], donem: string) {
   const lines = [`Haftanın yıldızları — ${donem}`]
-  const blok = (baslik: string, liste: Yildiz[], fmt: (x: Yildiz) => string) => {
-    if (!liste.length) return
-    lines.push('', baslik)
-    liste.forEach((x, i) => lines.push(`${i + 1}. ${x.name} — ${fmt(x)}`))
-  }
-  blok('En yüksek ciro', y.ciro, (x) => `${tlx(x.deger)}${x.ek?.startsWith('her biri') ? ' (her biri)' : ''}`)
-  blok('En çok kademe primi', y.kademe, (x) => `${tlx(x.deger)} (${x.ek})`)
-  for (const g of y.gramaj) blok(`En çok ${gramajAdi(g.etiket)} satan`, g.liste, (x) => `${x.deger} adet`)
-  if (lines.length === 1) lines.push('', 'Bu hafta için satış yok.')
+  for (const o of oduller) lines.push('', `${o.baslik}: ${o.kim}`, o.metin)
+  if (!oduller.length) lines.push('', 'Bu hafta için satış yok.')
   return lines.join('\n')
 }
