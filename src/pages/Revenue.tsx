@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatLong, nowIstanbul, today } from '../lib/date'
 import { money, qty } from '../lib/format'
 import { byProduct, fetchPosSales, PosError, totals, type PosResult } from '../lib/benimpos'
-import { adetPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipVardiya } from '../lib/ciroEkip'
+import { adetPuani, donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, kademeKalanMetni, satisEkibi, type EkipVardiya } from '../lib/ciroEkip'
 import { fetchShifts } from '../lib/gunSonu'
 import { useOnRefresh } from '../lib/refresh'
 import { useToast } from '../components/toast'
@@ -137,6 +137,26 @@ export default function Revenue() {
     }
   }
 
+  // Şu an vardiyada olanların bir sonraki prim basamağına kalanı (yalnız bugün, tüm gün)
+  const kademeMetni = useMemo(() => {
+    if (!isToday || preset !== 'gun') return null
+    return kademeKalanMetni(teams, donemEtiketi(pencere, { date, time: `${nowHHMM()}:00` }), (ciro, kisi) => {
+      const t = tabloFor(kisi)
+      return t ? primHesapla(ciro, t) : null
+    })
+    // data değişince (dakikalık yenileme) saat de güncellensin
+  }, [teams, isToday, preset, pencere, date, data])
+
+  async function copyKademe() {
+    if (!kademeMetni) return
+    try {
+      await navigator.clipboard.writeText(kademeMetni)
+      toast('Kademe durumu kopyalandı — gruba yapıştırabilirsin')
+    } catch {
+      toast('Kopyalanamadı', 'info')
+    }
+  }
+
   const updated = data ? new Date(data.fetchedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : null
 
   return (
@@ -222,6 +242,7 @@ export default function Revenue() {
           />
 
           {tab === 'kisi' ? (
+            <>
             <Card
               title="Ciro sıralaması"
               action={
@@ -270,6 +291,20 @@ export default function Revenue() {
                 </ol>
               )}
             </Card>
+            {kademeMetni && (
+              <Card
+                title="Prim basamağına kalan"
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => void copyKademe()}>
+                    Kopyala
+                  </Button>
+                }
+              >
+                <p className="mb-2 text-xs text-stone-500">Yalnız şu an vardiyada olanlar; vardiyası bitenler ve başlamayanlar yazılmaz.</p>
+                <pre className="whitespace-pre-wrap break-words rounded-lg bg-stone-50 p-3 font-sans text-sm leading-relaxed text-stone-800">{kademeMetni}</pre>
+              </Card>
+            )}
+            </>
           ) : (
             <Card title="Ürün satışları">
               {products.length === 0 ? (
