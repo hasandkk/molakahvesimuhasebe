@@ -82,7 +82,6 @@ function gunMetni(iso: string) {
 }
 const gramEtiket = (g: number) => (g >= 1000 && g % 1000 === 0 ? `${g / 1000}kg` : `${g}g`)
 export const gramajAdi = (et: string) => et.replace('kg', ' kg').replace(/(\d)g$/, '$1 gr')
-const kademeAdi = (k: number) => (k > 5 ? `hedef üstü ${k - 5}. adım` : `${k}. kademe`)
 const kisiler = (names: string[]) => names.join(' + ')
 
 /**
@@ -105,7 +104,7 @@ export function haftaninOdulleri(rows: Kayit[], shifts: EkipVardiya[], d: Dilim,
     vardiyalar.set(k, v)
   }
   const vList = [...vardiyalar.values()].map((v) => {
-    const t = tabloFor(v.names.length)
+    const t = tabloFor(v.names.length, v.stand, v.date)
     return { ...v, p: t ? primHesapla(v.ciro, t) : null }
   })
   // Kişi başı kademe günü ve prim toplamı
@@ -145,7 +144,7 @@ export function haftaninOdulleri(rows: Kayit[], shifts: EkipVardiya[], d: Dilim,
   const enIyi = [...vList].sort((a, b) => ciroPuani(b.ciro, b.names.length) - ciroPuani(a.ciro, a.names.length)).find((v) => yeni(v.names))
   if (enIyi) {
     sec(enIyi.names)
-    const pr = enIyi.p && enIyi.p.primKisi > 0 ? ` ${kademeAdi(enIyi.p.kademe)}, ${enIyi.names.length > 1 ? 'kişi başı ' : ''}${tl0(enIyi.p.primKisi)} prim.` : ''
+    const pr = enIyi.p && enIyi.p.primKisi > 0 ? ` ${enIyi.p.ad}, ${enIyi.names.length > 1 ? 'kişi başı ' : ''}${tl0(enIyi.p.primKisi)} prim.` : ''
     out.push({
       baslik: 'Haftanın vardiyası',
       kim: kisiler(enIyi.names),
@@ -220,14 +219,14 @@ export function haftaninOdulleri(rows: Kayit[], shifts: EkipVardiya[], d: Dilim,
 
   // 6) Kıl payı: bir sonraki kademeye en az farkla ulaşamayanlar (biten günler, en fazla 2)
   const kil = vList
-    .filter((v) => v.p && v.date < bugun && v.p.sonraki.kalan <= Math.max(500, v.p.sonraki.esik * 0.05))
+    .filter((v) => v.p && v.date < bugun && v.p.sonraki.kalan <= 300)
     .sort((a, b) => a.p!.sonraki.kalan - b.p!.sonraki.kalan)
     .slice(0, 2)
   for (const v of kil) {
     out.push({
       baslik: 'Kıl payı',
       kim: kisiler(v.names),
-      metin: `${gunMetni(v.date)}, ${v.stand}: ${kademeAdi(v.p!.kademe + 1)} için yalnızca ${tl0(v.p!.sonraki.kalan)} eksik kaldı. Çok az kalmıştı!`,
+      metin: `${gunMetni(v.date)}, ${v.stand}: ${v.p!.sonraki.ad} için yalnızca ${tl0(v.p!.sonraki.kalan)} eksik kaldı. Çok az kalmıştı!`,
     })
   }
 

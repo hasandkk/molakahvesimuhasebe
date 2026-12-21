@@ -3,6 +3,7 @@ import { nowIstanbul } from './date'
 import { gunPrimleri, NOT_ON_EK, type PrimSatir } from './kademePrim'
 import { fetchPosSales, PosError, titleCase, type PosSale } from './benimpos'
 import { donemEtiketi, ekipSiralamaMetni, ekipSiralamasi, satisEkibi, type EkipSatir, type EkipVardiya } from './ciroEkip'
+import { tabloYokNedeni } from './prim'
 import type { ListeBolum } from './paylasimGorsel'
 
 /**
@@ -136,11 +137,11 @@ export async function loadGunSonu(date: string): Promise<GunSonu> {
 /** "Duygu + Cemre — 16.800 ₺ ciro · 3. kademe · kişi başı 800 ₺" */
 export function kademeSatiri(k: PrimSatir) {
   const ad = k.names.join(' + ')
-  if (!k.sonuc) return `${ad} — ${tl(Math.round(k.ciro))} ciro · ${k.names.length} kişilik vardiya için prim tablosu yok`
+  if (!k.sonuc) return `${ad} — ${tl(Math.round(k.ciro))} ciro · ${tabloYokNedeni(k.names.length)}`
   const s = k.sonuc
   const kisi = k.names.length > 1 ? 'kişi başı ' : ''
   if (s.primKisi <= 0) return `${ad} — ${tl(Math.round(k.ciro))} ciro · 1. kademeye ${tl(Math.round(s.sonraki.kalan))} kaldı`
-  return `${ad} — ${tl(Math.round(k.ciro))} ciro · ${s.kademe > 5 ? 'hedef üstü' : `${s.kademe}. kademe`} · ${kisi}${tl(s.primKisi)}`
+  return `${ad} — ${tl(Math.round(k.ciro))} ciro · ${s.ad} · ${kisi}${tl(s.primKisi)}`
 }
 
 const tl = (n: number) =>
@@ -203,9 +204,9 @@ export function gunSonuBolumleri(r: Omit<GunSonu, 'fetchedAt'>): ListeBolum[] {
         return {
           sol: k.names.join(' + '),
           alt: !s
-            ? `${tl(Math.round(k.ciro))} ciro · prim tablosu yok`
+            ? `${tl(Math.round(k.ciro))} ciro · ${tabloYokNedeni(k.names.length)}`
             : s.primKisi > 0
-              ? `${tl(Math.round(k.ciro))} ciro · ${s.kademe > 5 ? 'hedef üstü' : `${s.kademe}. kademe`}`
+              ? `${tl(Math.round(k.ciro))} ciro · ${s.ad}`
               : `${tl(Math.round(k.ciro))} ciro · 1. kademeye ${tl(Math.round(s.sonraki.kalan))} kaldı`,
           sag: s && s.primKisi > 0 ? `${kb}${tl(s.primKisi)}` : '—',
           vurgu: Boolean(s && s.primKisi > 0),

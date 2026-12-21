@@ -141,8 +141,8 @@ export default function Revenue() {
   // Şu an vardiyada olanların bir sonraki prim basamağına kalanı (yalnız bugün, tüm gün)
   const kademeMetni = useMemo(() => {
     if (!isToday || preset !== 'gun') return null
-    return kademeKalanMetni(teams, donemEtiketi(pencere, { date, time: `${nowHHMM()}:00` }), (ciro, kisi) => {
-      const t = tabloFor(kisi)
+    return kademeKalanMetni(teams, donemEtiketi(pencere, { date, time: `${nowHHMM()}:00` }), (ciro, kisi, stand) => {
+      const t = tabloFor(kisi, stand, date)
       return t ? primHesapla(ciro, t) : null
     })
     // data değişince (dakikalık yenileme) saat de güncellensin
@@ -164,7 +164,7 @@ export default function Revenue() {
     try {
       const simdi = isToday ? { date, time: `${nowHHMM()}:00` } : undefined
       const period = donemEtiketi(pencere, simdi)
-      const blob = tur === 'kademe' ? await kademeGorseli(teams, period) : await siralamaGorseli(teams, period)
+      const blob = tur === 'kademe' ? await kademeGorseli(teams, period, date) : await siralamaGorseli(teams, period)
       const sonuc = await gorselPaylas(blob, `${tur === 'kademe' ? 'kademe-durumu' : 'ciro-siralamasi'}-${date}.png`)
       if (sonuc === 'indirildi') toast('Görsel indirildi — WhatsApp’tan gönderebilirsin')
     } catch {
@@ -290,7 +290,7 @@ export default function Revenue() {
                           <span className="block truncate text-xs text-stone-500">
                             {s.sales} satış{s.stand ? ` · ${s.stand}` : ''}
                           </span>
-                          {preset === 'gun' && <KademeSatir ciro={s.revenue} kisi={s.names.length} />}
+                          {preset === 'gun' && <KademeSatir ciro={s.revenue} kisi={s.names.length} stand={s.stand} tarih={date} />}
                         </span>
                         <span className="shrink-0 text-right">
                           <span className="block text-base font-bold tabular-nums text-stone-900">{money(s.revenue)}</span>
@@ -392,8 +392,8 @@ export default function Revenue() {
 }
 
 /** Sıralamada ekibin kademe durumu: hangi kademede, bir sonrakine ne kaldı */
-function KademeSatir({ ciro, kisi }: { ciro: number; kisi: number }) {
-  const t = tabloFor(kisi)
+function KademeSatir({ ciro, kisi, stand, tarih }: { ciro: number; kisi: number; stand: string | null; tarih: string }) {
+  const t = tabloFor(kisi, stand, tarih)
   if (!t) return null
   const r = primHesapla(ciro, t)
   const kb = kisi > 1 ? ' kişi başı' : ''
@@ -401,7 +401,7 @@ function KademeSatir({ ciro, kisi }: { ciro: number; kisi: number }) {
     <span className="block truncate text-xs">
       {r.primKisi > 0 ? (
         <strong className="text-emerald-700">
-          {r.kademe > 5 ? 'Hedef üstü' : `${r.kademe}. kademe`} · {money(r.primKisi)}
+          {r.ad} · {money(r.primKisi)}
           {kb}
         </strong>
       ) : (

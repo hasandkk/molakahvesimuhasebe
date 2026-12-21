@@ -111,7 +111,7 @@ export function KademePrimCard({
   return (
     <Card title="Kademe primleri" collapseKey="maas-kademe">
       <p className="mb-3 text-xs text-stone-500">
-        BenimPOS satışlarından, vardiya ekibinin günlük cirosuna göre (tek kişilik / iki kişilik prim tablosu). Bugün henüz
+        BenimPOS satışlarından, vardiya ekibinin günlük cirosuna göre ve çalışılan standın prim grubuna göre (A: Kelkit, Gökkuşağı, Adar; B: Ziyade, Zümrütevler; 22 Aralık’tan önceki günler eski tabloyla). Bugün henüz
         bitmediği için sayılmaz.
       </p>
       {gun > 61 && <ErrorBox message="Kademe primi en fazla 61 günlük dönem için hesaplanabilir." />}
@@ -148,7 +148,7 @@ export function KademePrimCard({
             </p>
           )}
           {ozet.kuralsiz > 0 && (
-            <p className="mt-1 text-xs text-amber-700">{ozet.kuralsiz} vardiyada 3 ve üstü kişi vardı; prim tablosu yok, hesaplanmadı.</p>
+            <p className="mt-1 text-xs text-amber-700">{ozet.kuralsiz} vardiyanın prim tablosu yok (3 ve üstü kişi ya da grubu belli olmayan stand); hesaplanmadı.</p>
           )}
 
           {data.farklar.length > 0 && (
@@ -210,7 +210,7 @@ function GunGun({ rows }: { rows: PrimSatir[] }) {
                       <span className="text-amber-700">kural yok</span>
                     ) : r.sonuc.primKisi > 0 ? (
                       <strong className="text-emerald-700">
-                        {r.sonuc.kademe > 5 ? 'hedef üstü' : `${r.sonuc.kademe}. kademe`} · {money(r.sonuc.primKisi)}
+                        {r.sonuc.ad} · {money(r.sonuc.primKisi)}
                       </strong>
                     ) : (
                       <span className="text-stone-400">kademe yok</span>

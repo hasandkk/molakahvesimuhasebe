@@ -302,22 +302,21 @@ export function donemEtiketi(p: EkipPencere, simdi?: { date: string; time: strin
 export function kademeKalanMetni(
   rows: EkipSatir[],
   period: string,
-  hesapla: (ciro: number, kisi: number) => { kademe: number; primKisi: number; sonraki: { prim: number; kalan: number } } | null,
+  hesapla: (ciro: number, kisi: number, stand: string | null) => { ad: string; primKisi: number; sonraki: { ad: string; prim: number; kalan: number } } | null,
 ) {
   const lines = [`Kademe durumu — ${period}`]
   const aktif = rows.filter((r) => r.simdiVardiyada)
   for (const r of aktif) {
-    const p = hesapla(r.revenue, r.names.length)
+    const p = hesapla(r.revenue, r.names.length, r.stand)
     const kb = r.names.length > 1 ? 'kişi başı ' : ''
-    const ad = (k: number) => (k > 5 ? `Hedef üstü ${k - 5}. adım` : `${k}. kademe`)
     lines.push('')
     let bas = `${r.names.join(' + ')}${r.stand ? ` (${r.stand})` : ''}: ${tl(r.revenue)}`
-    if (p && p.primKisi > 0) bas += ` · şu an ${ad(p.kademe)}, ${kb}${tl(p.primKisi)}`
+    if (p && p.primKisi > 0) bas += ` · şu an ${p.ad}, ${kb}${tl(p.primKisi)}`
     lines.push(bas)
     lines.push(
       p
-        ? `${ad(p.kademe + 1)} (${kb}${tl(p.sonraki.prim)}) için ${tl(Math.round(p.sonraki.kalan))} kaldı`
-        : `${r.names.length} kişilik vardiya için prim tablosu yok`,
+        ? `${p.sonraki.ad} (${kb}${tl(p.sonraki.prim)}) için ${tl(Math.round(p.sonraki.kalan))} kaldı`
+        : r.names.length > 2 ? `${r.names.length} kişilik vardiya için prim tablosu yok` : 'Standın prim grubu belli değil',
     )
   }
   if (!aktif.length) lines.push('', 'Şu an vardiyada kimse yok.')

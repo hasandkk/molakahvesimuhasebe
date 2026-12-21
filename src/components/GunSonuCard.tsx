@@ -198,7 +198,7 @@ export function GunSonuCard() {
                           <span className="text-amber-700">tablo yok</span>
                         ) : k.sonuc.primKisi > 0 ? (
                           <strong className="text-emerald-700">
-                            {k.sonuc.kademe > 5 ? 'hedef üstü' : `${k.sonuc.kademe}. kademe`} · {money(k.sonuc.primKisi)}
+                            {k.sonuc.ad} · {money(k.sonuc.primKisi)}
                             {k.names.length > 1 ? ' kişi başı' : ''}
                           </strong>
                         ) : (

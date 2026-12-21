@@ -1,6 +1,6 @@
 import type { EkipSatir } from './ciroEkip'
 import type { Odul } from './karsilastirma'
-import { primHesapla, tabloFor, type PrimTablosu } from './prim'
+import { primHesapla, tabloFor, tabloYokNedeni, type PrimTablosu } from './prim'
 import { LOGO_RENK, LOGO_YOL } from './molaLogo'
 
 /**
@@ -127,16 +127,15 @@ function altEsik(t: PrimTablosu, kademe: number) {
   if (kademe <= k.length) return k[kademe - 1].esik
   return k[k.length - 1].esik + (kademe - k.length) * t.ekAdim
 }
-const kademeAdi = (k: number) => (k > 5 ? `Hedef üstü ${k - 5}. adım` : `${k}. kademe`)
 
-export function kademeGorseli(rows: EkipSatir[], period: string) {
+export function kademeGorseli(rows: EkipSatir[], period: string, tarih: string) {
   const aktif = rows.filter((r) => r.simdiVardiyada)
   const X = PAD + 36
   const IW = W - PAD * 2 - 72
   return cerceve('Kademe durumu', period, aktif.map(() => 250), (ctx, i, y) => {
     const r = aktif[i]
     const kisi = r.names.length
-    const t = tabloFor(kisi)
+    const t = tabloFor(kisi, r.stand, tarih)
     const p = t ? primHesapla(r.revenue, t) : null
     const kb = kisi > 1 ? 'kişi başı ' : ''
 
@@ -155,7 +154,7 @@ export function kademeGorseli(rows: EkipSatir[], period: string) {
     ctx.fillText(fit(ctx, r.stand ?? '', IW - 330), X, y + 112)
 
     // Şu anki kademe rozeti
-    const rozet = p && p.primKisi > 0 ? `${kademeAdi(p.kademe)} · ${kb}${tl(p.primKisi)}` : 'Henüz kademe yok'
+    const rozet = p && p.primKisi > 0 ? `${p.ad} · ${kb}${tl(p.primKisi)}` : 'Henüz kademe yok'
     font(ctx, 26, 700)
     const rw = ctx.measureText(rozet).width + 36
     roundRect(ctx, X + IW - rw, y + 86, rw, 40, 20, p && p.primKisi > 0 ? C.goldSoft : C.track)
@@ -165,7 +164,7 @@ export function kademeGorseli(rows: EkipSatir[], period: string) {
     if (!t || !p) {
       ctx.fillStyle = C.muted
       font(ctx, 30, 500)
-      ctx.fillText(`${kisi} kişilik vardiya için prim tablosu yok`, X, y + 200)
+      ctx.fillText(tabloYokNedeni(kisi), X, y + 200)
       return
     }
     // İlerleme: bulunulan basamaktan sonrakine
@@ -181,7 +180,7 @@ export function kademeGorseli(rows: EkipSatir[], period: string) {
     const kw = ctx.measureText(kalan).width
     ctx.fillStyle = C.text
     font(ctx, 30, 500)
-    ctx.fillText(fit(ctx, ` → ${kademeAdi(p.kademe + 1)} (${kb}${tl(p.sonraki.prim)})`, IW - kw), X + kw, y + 220)
+    ctx.fillText(fit(ctx, ` → ${p.sonraki.ad} (${kb}${tl(p.sonraki.prim)})`, IW - kw), X + kw, y + 220)
   }, 'Şu an vardiyada kimse yok.')
 }
 

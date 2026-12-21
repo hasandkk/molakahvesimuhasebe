@@ -210,31 +210,33 @@ export function primOnerileri(all: Kayit[], today: string): Oneri[] {
 
   // 4) Kademe sistemine göre: vardiyaların ne kadarı 1. kademeye ulaşıyor,
   //    ne kadarı bir sonrakine çok az farkla kaçırıyor
-  const ekipGun = new Map<string, { ciro: number; kisi: number }>()
+  const ekipGun = new Map<string, { ciro: number; kisi: number; stand: string }>()
   for (const r of rows) {
-    const k = `${r.date}|${r.names.join('+')}`
-    const e = ekipGun.get(k) ?? { ciro: 0, kisi: r.names.length }
+    const k = `${r.date}|${r.stand}|${r.names.join('+')}`
+    const e = ekipGun.get(k) ?? { ciro: 0, kisi: r.names.length, stand: r.stand }
     e.ciro += r.amount
     ekipGun.set(k, e)
   }
   const sonuc = [...ekipGun.values()]
-    .map((e) => ({ e, t: tabloFor(e.kisi) }))
-    .filter((x): x is { e: { ciro: number; kisi: number }; t: NonNullable<ReturnType<typeof tabloFor>> } => x.t !== null)
-    .map(({ e, t }) => ({ e, r: primHesapla(e.ciro, t) }))
+    // Öneriler bugünkü sistem için: geçmiş vardiyalar da bugünkü tabloyla ölçülür
+    .flatMap((e) => {
+      const t = tabloFor(e.kisi, e.stand, today)
+      return t ? [{ r: primHesapla(e.ciro, t) }] : []
+    })
   if (sonuc.length >= 10) {
     const ulasan = sonuc.filter((x) => x.r.kademe >= 1).length
     const oran = Math.round((ulasan / sonuc.length) * 100)
-    const yakin = sonuc.filter((x) => x.r.sonraki.kalan <= x.r.sonraki.esik * 0.08).length
+    const yakin = sonuc.filter((x) => x.r.sonraki.kalan <= 300).length
     if (oran < 35)
       out.push({
         baslik: 'İlk kademe ulaşılmaz kalıyor',
         neden: `Son 8 haftada vardiyaların yalnızca %${oran}'ü (${ulasan}/${sonuc.length}) 1. kademeye ulaştı. Çoğu ekip hiç prim görmüyor, motivasyonu düşer.`,
-        prim: 'Kademe tablosunun başına daha düşük bir basamak ekle (ör. tek kişide 5.500 ₺ → 75 ₺) ya da ilk kademeyi biraz indir.',
+        prim: 'Kademe tablosunun başına daha düşük bir basamak ekle (ör. ilk basamağın 1.000 ₺ altına 50 ₺) ya da ilk kademeyi biraz indir.',
       })
     if (yakin >= Math.max(3, sonuc.length * 0.15))
       out.push({
         baslik: 'Kademeye az kalan vardiyalar',
-        neden: `${yakin} vardiya bir sonraki kademeyi %8'den az farkla kaçırdı.`,
+        neden: `${yakin} vardiya bir sonraki kademeyi 300 ₺ ya da daha az farkla kaçırdı.`,
         prim: 'Akşam 20:00 civarı gruba "kademeye şu kadar kaldı" mesajı at (Ciro ekranındaki sıralama bunu gösteriyor); son saatlerde küçük bir kapanış primi (50 ₺) düşünebilirsin.',
       })
   }

@@ -56,7 +56,7 @@ export function gunPrimleri(date: string, sales: PosSale[], shifts: EkipVardiya[
   return [...rows.values()]
     .sort((a, b) => b.ciro - a.ciro)
     .map((r) => {
-      const tablo = tabloFor(r.names.length)
+      const tablo = tabloFor(r.names.length, r.stand, date)
       return {
         date,
         names: r.names,
@@ -99,9 +99,8 @@ export async function loadDonemPrimleri(from: string, to: string, today: string)
 
 export function primNotu(r: PrimSatir) {
   const f = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
-  const k = r.sonuc!.kademe
   const yer = [r.stand, r.bas?.slice(0, 5)].filter(Boolean).join(' ')
-  return `${NOT_ON_EK} · ${k > 5 ? `hedef üstü, ${k}. basamak` : `${k}. kademe`} · ${f.format(Math.round(r.ciro))} ₺ ciro (${r.names.join(' + ')}${yer ? `, ${yer}` : ''})`
+  return `${NOT_ON_EK} · ${r.sonuc!.ad} · ${f.format(Math.round(r.ciro))} ₺ ciro (${r.names.join(' + ')}${yer ? `, ${yer}` : ''})`
 }
 
 /** kademe|gün|kişi|stand|başlangıç|ekip — tarih başta: anahtar aralığıyla sorgulanabilir */
