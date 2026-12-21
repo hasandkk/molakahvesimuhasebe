@@ -4,7 +4,7 @@ import { fetchPosSales, type PosSale } from './benimpos'
 import { satisEkibi, titleCase, type EkipVardiya } from './ciroEkip'
 import { fetchShiftsRange } from './gunSonu'
 import { fetchAllEmployees } from './refData'
-import { primHesapla, tabloFor, type PrimSonuc, type PrimTablosu } from './prim'
+import { GRUP_BASLANGIC, primHesapla, standGrubu, tabloFor, type PrimSonuc, type PrimTablosu } from './prim'
 
 /**
  * Kademe primlerinin uygulamaya bağlanması: her gün, her VARDİYA (stand +
@@ -19,6 +19,13 @@ import { primHesapla, tabloFor, type PrimSonuc, type PrimTablosu } from './prim'
 export const NOT_ON_EK = 'Kademe primi'
 /** BenimPOS en fazla 30 sayfa × 1000 satış döndürüyor; bu kadar gelirse veri kesik olabilir */
 const KESIK_SINIR = 29_000
+
+/** Ekranda hangi tablonun kullanıldığı görünsün: "A grubu" (22 Aralık 2026 öncesinde grup yok) */
+export function grupEtiketi(stand: string | null, tarih: string): string | null {
+  if (tarih < GRUP_BASLANGIC) return null
+  const g = standGrubu(stand)
+  return g ? `${g} grubu` : null
+}
 
 export type PrimSatir = {
   date: string

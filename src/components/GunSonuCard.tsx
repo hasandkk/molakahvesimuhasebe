@@ -4,7 +4,7 @@ import { money } from '../lib/format'
 import { PosError } from '../lib/benimpos'
 import { gunSonuBolumleri, gunSonuMetni, loadGunSonu, type GunSonu } from '../lib/gunSonu'
 import { gorselPaylas, listeGorseli } from '../lib/paylasimGorsel'
-import { loadDonemPrimleri, primleriMaasaEkle } from '../lib/kademePrim'
+import { grupEtiketi, loadDonemPrimleri, primleriMaasaEkle } from '../lib/kademePrim'
 import { useToast } from './toast'
 import { useOnRefresh } from '../lib/refresh'
 import { Button, Card, ErrorBox, Spinner, StandName, Tabs } from './ui'
@@ -191,8 +191,11 @@ export function GunSonuCard() {
               ) : (
                 <ul className="space-y-1">
                   {data.kademe.map((k) => (
-                    <li key={k.names.join('|')} className="flex items-baseline gap-2 text-sm">
-                      <span className="min-w-0 flex-1 truncate text-stone-900">{k.names.join(' + ')}</span>
+                    <li key={`${k.stand}|${k.bas}|${k.names.join('|')}`} className="flex items-baseline gap-2 text-sm">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-stone-900">{k.names.join(' + ')}</span>
+                        <span className="block truncate text-xs text-stone-500">{[k.stand, grupEtiketi(k.stand, k.date)].filter(Boolean).join(' · ')}</span>
+                      </span>
                       <span className="shrink-0 text-right text-xs">
                         {!k.sonuc ? (
                           <span className="text-amber-700">tablo yok</span>

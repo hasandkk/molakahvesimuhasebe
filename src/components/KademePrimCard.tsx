@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatDayMonth, formatWeekday, today } from '../lib/date'
 import { money } from '../lib/format'
 import { useQuery } from '../lib/useQuery'
-import { eklenmisPrimler, loadDonemPrimleri, primDurumu, primFarkiniDuzelt, primleriMaasaEkle, type PrimSatir } from '../lib/kademePrim'
+import { eklenmisPrimler, grupEtiketi, loadDonemPrimleri, primDurumu, primFarkiniDuzelt, primleriMaasaEkle, type PrimSatir } from '../lib/kademePrim'
 import { useToast } from './toast'
 import { Button, Card, ErrorBox, Skeleton } from './ui'
 
@@ -202,8 +202,11 @@ function GunGun({ rows }: { rows: PrimSatir[] }) {
             {rows
               .filter((r) => r.date === d)
               .map((r) => (
-                <li key={r.names.join('|')} className="flex items-baseline gap-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-stone-800">{r.names.join(' + ')}</span>
+                <li key={`${r.stand}|${r.bas}|${r.names.join('|')}`} className="flex items-baseline gap-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-stone-800">{r.names.join(' + ')}</span>
+                    <span className="block truncate text-xs text-stone-500">{[r.stand, grupEtiketi(r.stand, r.date)].filter(Boolean).join(' · ')}</span>
+                  </span>
                   <span className="shrink-0 tabular-nums text-stone-500">{money(Math.round(r.ciro))}</span>
                   <span className="w-28 shrink-0 text-right text-xs">
                     {!r.sonuc ? (
@@ -211,6 +214,7 @@ function GunGun({ rows }: { rows: PrimSatir[] }) {
                     ) : r.sonuc.primKisi > 0 ? (
                       <strong className="text-emerald-700">
                         {r.sonuc.ad} · {money(r.sonuc.primKisi)}
+                        {r.names.length > 1 ? ' kişi başı' : ''}
                       </strong>
                     ) : (
                       <span className="text-stone-400">kademe yok</span>

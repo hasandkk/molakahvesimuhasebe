@@ -8,6 +8,7 @@ import { useOnRefresh } from '../lib/refresh'
 import { useToast } from '../components/toast'
 import { HedefBar, HedefCard } from '../components/HedefCard'
 import { yuzde } from '../lib/hedef'
+import { grupEtiketi } from '../lib/kademePrim'
 import { primHesapla, tabloFor } from '../lib/prim'
 import { gorselPaylas, kademeGorseli, siralamaGorseli } from '../lib/paylasimGorsel'
 import { Link } from 'react-router-dom'
@@ -289,6 +290,7 @@ export default function Revenue() {
                           <span className="block truncate text-sm font-semibold text-stone-900">{s.names.join(' + ')}{s.bitti ? ' ☕' : ''}</span>
                           <span className="block truncate text-xs text-stone-500">
                             {s.sales} satış{s.stand ? ` · ${s.stand}` : ''}
+                            {preset === 'gun' && grupEtiketi(s.stand, date) ? ` · ${grupEtiketi(s.stand, date)}` : ''}
                           </span>
                           {preset === 'gun' && <KademeSatir ciro={s.revenue} kisi={s.names.length} stand={s.stand} tarih={date} />}
                         </span>
