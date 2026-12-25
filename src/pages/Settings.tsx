@@ -15,6 +15,7 @@ import {
   type Backup,
   type TableResult,
 } from '../lib/backup'
+import { iseBaslama } from '../lib/date'
 import { money, parseNumber } from '../lib/format'
 import { WAGE_MODE_LABELS, type Employee, type Product, type ProductVariant, type Stand, type WageMode } from '../lib/types'
 import {
@@ -420,8 +421,9 @@ function EmployeesPanel() {
           </Select>
         </Field>
         <p className="mt-1 text-xs text-stone-500">
-          Yeni çalışan <strong>kademeli</strong> başlar: ilk günler düşük yevmiye, sonrası tam
-          ücret. Ortaklar ve ücretsiz çalışanlar için “ödeme yok” seç — o kişiye yevmiye
+          Kaydettiğin gün <strong>işe başlama günü</strong> olarak tutulur. Yeni çalışan{' '}
+          <strong>kademeli</strong> başlar: çalıştığı ilk günler düşük yevmiye, sonrası tam ücret
+          (tutarlar Maaş → Ücret kademeleri'nde). Ortaklar ve ücretsiz çalışanlar için “ödeme yok” seç — o kişiye yevmiye
           hesaplanmaz, sadece prim yazılabilir.
         </p>
         <Button className="mt-3" onClick={() => void add()} disabled={busy}>
@@ -566,6 +568,9 @@ function EmployeesPanel() {
                       <div className="text-xs text-stone-500">
                         {employee.phone ?? '—'}
                         {employee.daily_wage ? ` · ${money(employee.daily_wage)}/gün` : ''}
+                      </div>
+                      <div className="text-xs text-stone-500">
+                        İşe başlama: {iseBaslama(employee.created_at)}
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-2">

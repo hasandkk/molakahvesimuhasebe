@@ -92,6 +92,12 @@ devamı                   -> kademe 2 ücreti (varsayılan 1.500 ₺)
 ```
 
 İlk gün de normal vardiya sayılır — ayrı bir ücretsiz eğitim günü yoktur.
+Sayılan, takvim günü değil **çalışılan** gündür: araya izin girerse 3 gün dolana
+kadar düşük ücret sürer.
+
+**İşe başlama günü**, çalışanın programa kaydedildiği gündür
+(`employees.created_at`, Türkiye saati). Ekip, Maaş ve Tanımlar ekranlarında
+görünür; veritabanı kendisi yazar ve yedekle birlikte taşınır.
 Yemek ücreti hesaba katılmaz.
 
 Tutarların hepsi “Maaş → Ücret kademeleri” ekranından değiştirilebilir.

@@ -32,6 +32,11 @@ export type Employee = {
   note: string | null
   is_active: boolean
   /**
+   * Programa kaydedildiği an. Kural: kaydedildiği gün işe başladığı gündür
+   * (bkz. iseBaslama). Veritabanı kendisi yazar, yedekle birlikte taşınır.
+   */
+  created_at: string
+  /**
    * Elle sabitlenmiş "genelde gittiği" stand. Kolon 0001_init.sql tekrar
    * çalıştırılana kadar veritabanında yok; o zaman alan hiç gelmez ve Ekip
    * ekranı geçmiş vardiyalardan hesaplar.

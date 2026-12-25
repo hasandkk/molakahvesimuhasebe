@@ -7,7 +7,7 @@ import { PayrollPaidBar } from '../components/PayrollPaidBar'
 import { KademePrimCard } from '../components/KademePrimCard'
 import { useQuery } from '../lib/useQuery'
 import { fetchActiveEmployees, fetchAllEmployees } from '../lib/refData'
-import { addDays, formatDayMonth, formatLong, formatShort, startOfWeek, today } from '../lib/date'
+import { addDays, formatDayMonth, formatLong, formatShort, iseBaslama, startOfWeek, today } from '../lib/date'
 import { money, parseAmount, parseNumber } from '../lib/format'
 import type {
   Employee,
@@ -437,6 +437,12 @@ export default function Payroll() {
             {rows.map((r) => {
               const isOpen = expanded === r.id
               const workedDays = r.days.filter((d) => d.dayIndex !== null).length
+              const kayit = data?.employees.find((e) => e.id === r.id)?.created_at
+              // Bu dönemde düşük ücretli "ilk günler" kademesine denk gelen günler
+              const ilkGunler =
+                s && r.wageMode !== 'odemesiz'
+                  ? r.days.filter((d) => d.dayIndex !== null && d.dayIndex <= s.tier1_days).length
+                  : 0
               return (
                 <li key={r.id} className="py-2.5">
                   <button
@@ -450,6 +456,11 @@ export default function Payroll() {
                         {r.wageMode === 'odemesiz' && (
                           <span className="shrink-0 rounded-md bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">
                             ödeme yok
+                          </span>
+                        )}
+                        {ilkGunler > 0 && (
+                          <span className="shrink-0 rounded-md bg-gold-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700">
+                            yeni
                           </span>
                         )}
                       </span>
@@ -485,6 +496,14 @@ export default function Payroll() {
 
                   {isOpen && (
                     <div className="mt-2 space-y-2">
+                      {kayit && (
+                        <p className="text-xs text-stone-500">
+                          İşe başlama: <strong className="text-stone-700">{iseBaslama(kayit)}</strong>
+                          {ilkGunler > 0 &&
+                            s &&
+                            ` · bu dönemde ${ilkGunler} günü başlangıç ücretiyle (${money(s.tier1_wage)})`}
+                        </p>
+                      )}
                       <KisiBordro
                         row={r}
                         phone={data?.employees.find((e) => e.id === r.id)?.phone ?? null}
