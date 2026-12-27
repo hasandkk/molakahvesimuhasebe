@@ -15,7 +15,7 @@ import {
   type Backup,
   type TableResult,
 } from '../lib/backup'
-import { iseBaslama } from '../lib/date'
+import { formatTarih } from '../lib/date'
 import { money, parseNumber } from '../lib/format'
 import { WAGE_MODE_LABELS, type Employee, type Product, type ProductVariant, type Stand, type WageMode } from '../lib/types'
 import {
@@ -570,7 +570,7 @@ function EmployeesPanel() {
                         {employee.daily_wage ? ` · ${money(employee.daily_wage)}/gün` : ''}
                       </div>
                       <div className="text-xs text-stone-500">
-                        İşe başlama: {iseBaslama(employee.created_at)}
+                        İşe başlama: {formatTarih(employee.ise_baslama)}
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-2">

@@ -141,6 +141,16 @@ alter table public.employees
   add constraint employees_wage_mode_check
   check (wage_mode in ('kademeli', 'odemesiz'));
 
+-- İşe başlama tarihi: programa kaydedildiği gün (Türkiye saati). Yeni kayıtta
+-- kendiliğinden yazılır; kolon eklenmeden önceki kayıtlar created_at'ten dolar.
+alter table public.employees add column if not exists ise_baslama date;
+update public.employees
+  set ise_baslama = (created_at at time zone 'Europe/Istanbul')::date
+  where ise_baslama is null;
+alter table public.employees
+  alter column ise_baslama set default ((now() at time zone 'Europe/Istanbul')::date);
+alter table public.employees alter column ise_baslama set not null;
+
 -- Çalışanın "genelde gittiği" stand. Boşsa Ekip ekranı bunu son 30 günün
 -- vardiyalarından kendisi hesaplıyor; doluysa elle sabitlenmiş demektir.
 -- Stand silinirse kolon boşa düşer, çalışan otomatik gruplamaya döner.

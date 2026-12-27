@@ -115,16 +115,15 @@ export function addMonths(iso: string, months: number): string {
   return toISODate(new Date(y, m - 1 + months, 1))
 }
 
-const baslamaFmt = new Intl.DateTimeFormat('tr-TR', {
-  timeZone: 'Europe/Istanbul',
+const tarihFmt = new Intl.DateTimeFormat('tr-TR', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
 })
 
-/** Çalışanın işe başladığı gün = programa kaydedildiği gün: "22 Aralık 2026" */
-export function iseBaslama(createdAt: string): string {
-  return baslamaFmt.format(new Date(createdAt))
+/** Haftanın günü olmadan tam tarih: "22 Aralık 2026" */
+export function formatTarih(iso: string): string {
+  return tarihFmt.format(toDate(iso))
 }
 
 const monthFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric' })

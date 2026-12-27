@@ -149,11 +149,15 @@ export function countRows(backup: Backup) {
  *   yok. Alan çıkarılınca veritabanı yükleyen kişiyi yazar.
  * - "İlk günden tam ücret" modu kaldırıldı; kayıtlı çalışma günü zaten 3'ü
  *   geçtiği için kademeli mod aynı ücreti veriyor (migration da aynısını yapıyor).
+ * - İşe başlama tarihi alanından önce alınmış yedeklerde tarih, çalışanın
+ *   kaydedildiği günden doldurulur; yoksa herkes "bugün başlamış" görünürdü.
  */
 function adapt(table: string, row: Row): Row {
   const { created_by: _ignored, ...rest } = row
   void _ignored
   if (table === 'employees' && rest.wage_mode === 'tam') rest.wage_mode = 'kademeli'
+  if (table === 'employees' && !rest.ise_baslama && typeof rest.created_at === 'string')
+    rest.ise_baslama = new Date(rest.created_at).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' })
   return rest
 }
 

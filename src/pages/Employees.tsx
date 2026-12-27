@@ -6,7 +6,7 @@ import { standColor } from '../lib/standColor'
 import { useToast } from '../components/toast'
 import { useQuery } from '../lib/useQuery'
 import { fetchAllEmployees, fetchAllStands, invalidateRefData } from '../lib/refData'
-import { addDays, iseBaslama, today } from '../lib/date'
+import { addDays, formatTarih, today } from '../lib/date'
 import type { Employee, ShiftAssignment, Stand } from '../lib/types'
 import { Avatar, Button, Card, StandName, CollapsibleCard, Empty, ErrorBox, Spinner } from '../components/ui'
 
@@ -254,7 +254,7 @@ function EmployeeTile({
           )}
 
           <p className="text-xs text-stone-500">
-            İşe başlama: <strong className="text-stone-700">{iseBaslama(e.created_at)}</strong>
+            İşe başlama: <strong className="text-stone-700">{formatTarih(e.ise_baslama)}</strong>
           </p>
 
           <p className="text-xs text-stone-500">

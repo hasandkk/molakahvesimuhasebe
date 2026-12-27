@@ -7,7 +7,7 @@ import { PayrollPaidBar } from '../components/PayrollPaidBar'
 import { KademePrimCard } from '../components/KademePrimCard'
 import { useQuery } from '../lib/useQuery'
 import { fetchActiveEmployees, fetchAllEmployees } from '../lib/refData'
-import { addDays, formatDayMonth, formatLong, formatShort, iseBaslama, startOfWeek, today } from '../lib/date'
+import { addDays, formatDayMonth, formatLong, formatShort, formatTarih, startOfWeek, today } from '../lib/date'
 import { money, parseAmount, parseNumber } from '../lib/format'
 import type {
   Employee,
@@ -437,7 +437,7 @@ export default function Payroll() {
             {rows.map((r) => {
               const isOpen = expanded === r.id
               const workedDays = r.days.filter((d) => d.dayIndex !== null).length
-              const kayit = data?.employees.find((e) => e.id === r.id)?.created_at
+              const kayit = data?.employees.find((e) => e.id === r.id)?.ise_baslama
               // Bu dönemde düşük ücretli "ilk günler" kademesine denk gelen günler
               const ilkGunler =
                 s && r.wageMode !== 'odemesiz'
@@ -498,7 +498,7 @@ export default function Payroll() {
                     <div className="mt-2 space-y-2">
                       {kayit && (
                         <p className="text-xs text-stone-500">
-                          İşe başlama: <strong className="text-stone-700">{iseBaslama(kayit)}</strong>
+                          İşe başlama: <strong className="text-stone-700">{formatTarih(kayit)}</strong>
                           {ilkGunler > 0 &&
                             s &&
                             ` · bu dönemde ${ilkGunler} günü başlangıç ücretiyle (${money(s.tier1_wage)})`}
