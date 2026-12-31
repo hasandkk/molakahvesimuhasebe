@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { ask, geriBildirim } from '../lib/asistan'
 import { Button, ErrorBox } from '../components/ui'
@@ -73,6 +73,7 @@ type SpeechCtor = new () => {
   onerror: () => void
   start: () => void
   stop: () => void
+  abort: () => void
 }
 
 function getSpeech(): SpeechCtor | null {
@@ -92,7 +93,19 @@ export default function Assistant() {
   const [error, setError] = useState<string | null>(null)
   const [listening, setListening] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  const boxRef = useRef<HTMLTextAreaElement>(null)
+  const recRef = useRef<InstanceType<SpeechCtor> | null>(null)
   const Speech = getSpeech()
+
+  // Kutu metne göre uzasın: söylenen uzun cümle göndermeden önce bütünüyle okunsun
+  useLayoutEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+  }, [input])
+
+  useEffect(() => dropMic, [])
 
   useEffect(() => {
     try {
@@ -106,6 +119,7 @@ export default function Assistant() {
   async function send(text: string) {
     const q = text.trim()
     if (!q || busy) return
+    dropMic()
     const next: Msg[] = [...messages, { role: 'user', text: q }]
     setMessages(next)
     setInput('')
@@ -124,22 +138,47 @@ export default function Assistant() {
     }
   }
 
-  function onSubmit(e: FormEvent) {
+  function onSubmit(e: Pick<FormEvent, 'preventDefault'>) {
     e.preventDefault()
     void send(input)
   }
 
+  /** Mikrofonu bırak; geç gelen ses sonucu kutuyu değiştirmesin. */
+  function dropMic() {
+    const r = recRef.current
+    recRef.current = null
+    r?.abort()
+    setListening(false)
+  }
+
+  /**
+   * Sesle yazma. Söylenen, kutuya yazılır ve orada bekler; susunca ya da
+   * mikrofon kapanınca GÖNDERİLMEZ, göndermek her zaman kullanıcıya ait.
+   * Mikrofona yeniden basınca kutudaki metnin devamına eklenir.
+   */
   function listen() {
-    if (!Speech || listening) return
-    const r = new Speech()
-    r.lang = 'tr-TR'
-    r.interimResults = false
-    r.onresult = (e) => {
-      const said = e.results[0]?.[0]?.transcript ?? ''
-      if (said) void send(said)
+    if (!Speech) return
+    if (recRef.current) {
+      recRef.current.stop()
+      return
     }
-    r.onend = () => setListening(false)
-    r.onerror = () => setListening(false)
+    const r = new Speech()
+    const once = input.trim()
+    r.lang = 'tr-TR'
+    r.interimResults = true
+    r.onresult = (e) => {
+      if (recRef.current !== r) return
+      const said = Array.from(e.results, (x) => x[0]?.transcript.trim() ?? '').filter(Boolean).join(' ')
+      if (said) setInput(once ? `${once} ${said}` : said)
+    }
+    const bitti = () => {
+      if (recRef.current !== r) return
+      recRef.current = null
+      setListening(false)
+    }
+    r.onend = bitti
+    r.onerror = bitti
+    recRef.current = r
     setListening(true)
     r.start()
   }
@@ -225,21 +264,32 @@ export default function Assistant() {
 
       <form
         onSubmit={onSubmit}
-        className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mt-3 flex items-center gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-md md:bottom-4"
+        className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mt-3 flex items-end gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-md md:bottom-4"
       >
-        <input
+        <textarea
+          ref={boxRef}
+          rows={1}
+          enterKeyHint="send"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            // Elle düzeltmeye başlayınca mikrofon metnin üzerine yazmasın
+            if (listening) dropMic()
+            setInput(e.target.value)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) onSubmit(e)
+          }}
           placeholder={listening ? 'Dinliyorum…' : 'Bir şey sor…'}
           aria-label="Soru"
-          className="min-w-0 flex-1 bg-transparent px-2 py-2 text-base text-stone-900 outline-none placeholder:text-stone-400"
+          className="min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-base text-stone-900 outline-none placeholder:text-stone-400"
           disabled={busy}
         />
         {Speech && (
           <button
             type="button"
             onClick={listen}
-            aria-label="Sesle sor"
+            aria-label={listening ? 'Dinlemeyi durdur' : 'Sesle yaz'}
+            aria-pressed={listening}
             className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${listening ? 'bg-red-100 text-red-700' : 'text-stone-600 active:bg-stone-100'}`}
             disabled={busy}
           >
